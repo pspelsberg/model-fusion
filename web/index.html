@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Model Fusion — Tri-Engine Agent Harness Command Center</title>
+  
+  <!-- Fonts: Inter, Space Grotesk & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="dark-theme">
+
+  <!-- Top Global Header -->
+  <header class="app-header">
+    <div class="header-brand">
+      <div class="brand-logo">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <!-- Outer plasma fusion orbit -->
+          <circle cx="12" cy="12" r="9" stroke="rgba(255,255,255,0.4)" stroke-width="1.5" stroke-dasharray="8 4"></circle>
+          <!-- Intersecting glowing core rings -->
+          <path d="M12 3a9 9 0 0 1 9 9M12 21a9 9 0 0 1-9-9" stroke="#ffffff" stroke-width="2.2"></path>
+          <!-- Central Fusion Core -->
+          <circle cx="12" cy="12" r="3.5" fill="#ffffff"></circle>
+          <!-- Energy burst rays -->
+          <path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="#ffffff" stroke-width="1.8"></path>
+        </svg>
+      </div>
+      <div class="brand-title">
+        <h1>MODEL FUSION</h1>
+      </div>
+    </div>
+
+    <!-- Live System Metrics Pill Bar -->
+    <div class="header-metrics">
+      <div class="metric-pill" id="pill-vram">
+        <span class="pill-dot glow-green"></span>
+        <span class="pill-label">VRAM:</span>
+        <span class="pill-value" id="val-vram">9.4 GB / 16.0 GB</span>
+      </div>
+
+      <div class="metric-pill" id="pill-model">
+        <span class="pill-label">Active Engine:</span>
+        <span class="pill-value" id="val-engine">Qwen 2.5 Coder (14B)</span>
+      </div>
+
+      <div class="metric-pill" id="pill-slices">
+        <span class="pill-label">Slices:</span>
+        <span class="pill-value" id="val-slices">0 / 2 Done</span>
+      </div>
+
+      <div class="metric-pill" id="pill-lang">
+        <span class="pill-label">LLM Response Language:</span>
+        <select id="select-global-lang" class="form-select" style="padding:2px 8px;font-size:0.8rem;height:26px;border:1px solid var(--border-color);background:var(--bg-surface);color:var(--accent-cyan);font-weight:600;border-radius:4px;cursor:pointer;">
+          <option value="en" selected>English (Default)</option>
+          <option value="de">Deutsch (German)</option>
+        </select>
+      </div>
+
+      <button id="btn-global-run" class="btn btn-primary glow-button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+          <polygon points="5 3 19 12 5 21 5 3"></polygon>
+        </svg>
+        <span>Run All Open Slices</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace Layout -->
+  <div class="app-layout">
+
+    <!-- Left Navigation Sidebar -->
+    <nav class="app-sidebar">
+      <div class="sidebar-section-title">COMMAND CENTER</div>
+      <ul class="nav-menu">
+        <li class="nav-item active" data-tab="pipeline">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+          </svg>
+          <span>12-Step Pipeline</span>
+          <span class="nav-badge pulse">LIVE</span>
+        </li>
+        <li class="nav-item" data-tab="slices">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span>VSA Slice Manager</span>
+        </li>
+        <li class="nav-item" data-tab="matrix">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="3" y1="9" x2="21" y2="9"></line>
+            <line x1="9" y1="21" x2="9" y2="9"></line>
+          </svg>
+          <span>3-Zone Matrix Spec</span>
+        </li>
+        <li class="nav-item" data-tab="codeultra">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+          <span>CodeUltra Contracts</span>
+        </li>
+        <li class="nav-item" data-tab="hardware">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
+            <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
+            <line x1="6" y1="6" x2="6.01" y2="6"></line>
+            <line x1="6" y1="18" x2="6.01" y2="18"></line>
+          </svg>
+          <span>Hardware & Engines</span>
+        </li>
+        <li class="nav-item" data-tab="memory">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+          </svg>
+          <span>LanceDB Memory</span>
+        </li>
+        <li class="nav-item" data-tab="grillme">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+          </svg>
+          <span>Grill-Me Auditor</span>
+        </li>
+        <li class="nav-item" data-tab="research">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+          </svg>
+          <span>Sonar Threat Research</span>
+        </li>
+        <li class="nav-item" data-tab="apikeys">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 2l-2 2m-2-2l2 2m7 0a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+            <circle cx="7.5" cy="7.5" r=".5" fill="currentColor"></circle>
+          </svg>
+          <span>API Keys & Provider Settings</span>
+        </li>
+      </ul>
+
+      <div class="sidebar-footer">
+        <div class="engine-badge-mini">
+          <span class="dot active"></span>
+          <span>Double Model Fusion Active</span>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Content Workspace -->
+    <main class="app-content">
+
+      <!-- TAB 1: 12-STEP PIPELINE -->
+      <section id="tab-pipeline" class="tab-pane active">
+        <div class="pane-header">
+          <div>
+            <h2>Double Model Fusion — 12-Step Workflow</h2>
+            <p>Automated software generation pipeline combining Cloud API reasoning & local VRAM engines.</p>
+          </div>
+          <div class="pane-actions">
+            <button id="btn-refresh-pipeline" class="btn btn-secondary">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg>
+              <span>Refresh Status</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 12-Step Visual Flow Diagram -->
+        <div class="pipeline-flow-container">
+          <!-- Phase Cards Row -->
+          <div class="phase-grid">
+
+            <!-- Phase 1 & 2 -->
+            <div class="phase-card" data-phase="1">
+              <div class="phase-header">
+                <span class="phase-num">PHASE 1 & 2</span>
+                <h3>Ideation & Grill-Me</h3>
+              </div>
+              <div class="step-list">
+                <div class="step-node" data-step="1">
+                  <span class="step-badge">01</span>
+                  <div class="step-info">
+                    <span class="step-title">Brainstorming</span>
+                    <span class="step-model">Developer & KI Dialog</span>
+                  </div>
+                  <span class="step-status status-done">DONE</span>
+                </div>
+                <div class="step-node" data-step="2">
+                  <span class="step-badge">02</span>
+                  <div class="step-info">
+                    <span class="step-title">Grill-Me Interrogation</span>
+                    <span class="step-model">Gemini 3.6 Flash</span>
+                  </div>
+                  <span class="step-status status-active">PROMPT</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Connector Arrow -->
+            <div class="phase-connector">➔</div>
+
+            <!-- Phase 3 -->
+            <div class="phase-card highlight-phase" data-phase="3">
+              <div class="phase-header">
+                <span class="phase-num">PHASE 3</span>
+                <h3>Architecture Double-Fusion</h3>
+              </div>
+              <div class="step-list">
+                <div class="step-node" data-step="3">
+                  <span class="step-badge">03</span>
+                  <div class="step-info">
+                    <span class="step-title">Draft A (Web Standard)</span>
+                    <span class="step-model">Gemini 3.6 Flash</span>
+                  </div>
+                  <span class="step-status status-done">DONE</span>
+                </div>
+                <div class="step-node" data-step="4">
+                  <span class="step-badge">04</span>
+                  <div class="step-info">
+                    <span class="step-title">Draft B (Deep Reasoning)</span>
+                    <span class="step-model">DeepSeek-R1-14B (Local)</span>
+                  </div>
+                  <span class="step-status status-done">DONE</span>
+                </div>
+                <div class="step-node" data-step="5">
+                  <span class="step-badge">05</span>
+                  <div class="step-info">
+                    <span class="step-title">Matrix Evaluation Judge</span>
+                    <span class="step-model">3-Zone Matrix Comparator</span>
+                  </div>
+                  <span class="step-status status-done">DONE</span>
+                </div>
+                <div class="step-node" data-step="6">
+                  <span class="step-badge">06</span>
+                  <div class="step-info">
+                    <span class="step-title">Fused Slice Spec Generation</span>
+                    <span class="step-model">Consolidated Specification</span>
+                  </div>
+                  <span class="step-status status-done">DONE</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Connector Arrow -->
+            <div class="phase-connector">➔</div>
+
+            <!-- Phase 4 & 5 -->
+            <div class="phase-card" data-phase="4">
+              <div class="phase-header">
+                <span class="phase-num">PHASE 4 & 5</span>
+                <h3>Local Code & Vitest</h3>
+              </div>
+              <div class="step-list">
+                <div class="step-node" data-step="7">
+                  <span class="step-badge">07</span>
+                  <div class="step-info">
+                    <span class="step-title">CodeMonkey Generation</span>
+                    <span class="step-model">Qwen 2.5 Coder 14B (0€)</span>
+                  </div>
+                  <span class="step-status status-idle">STANDBY</span>
+                </div>
+                <div class="step-node" data-step="8">
+                  <span class="step-badge">08</span>
+                  <div class="step-info">
+                    <span class="step-title">Vitest Boundary Execution</span>
+                    <span class="step-model">Vitest Engineer</span>
+                  </div>
+                  <span class="step-status status-idle">STANDBY</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Connector Arrow -->
+            <div class="phase-connector">➔</div>
+
+            <!-- Phase 6 & Loop -->
+            <div class="phase-card" data-phase="6">
+              <div class="phase-header">
+                <span class="phase-num">PHASE 6 & LOOP</span>
+                <h3>Security Review & Escalation</h3>
+              </div>
+              <div class="step-list">
+                <div class="step-node" data-step="9">
+                  <span class="step-badge">09</span>
+                  <div class="step-info">
+                    <span class="step-title">Review A & B Audit</span>
+                    <span class="step-model">Gemini + DeepSeek</span>
+                  </div>
+                  <span class="step-status status-idle">STANDBY</span>
+                </div>
+                <div class="step-node" data-step="10">
+                  <span class="step-badge">10</span>
+                  <div class="step-info">
+                    <span class="step-title">Review Judge & Fix Catalog</span>
+                    <span class="step-model">CWE / OWASP / CVSS</span>
+                  </div>
+                  <span class="step-status status-idle">STANDBY</span>
+                </div>
+                <div class="step-node" data-step="12">
+                  <span class="step-badge">12</span>
+                  <div class="step-info">
+                    <span class="step-title">Fallback Auditor</span>
+                    <span class="step-model">Claude Sonnet 3.5</span>
+                  </div>
+                  <span class="step-status status-idle">REFEREE</span>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Terminal Console Logs Panel -->
+        <div class="terminal-card">
+          <div class="terminal-header">
+            <div class="terminal-dots">
+              <span class="dot-red"></span>
+              <span class="dot-yellow"></span>
+              <span class="dot-green"></span>
+            </div>
+            <span class="terminal-title">Master Harness Output Terminal</span>
+            <button id="btn-clear-logs" class="btn-text">Clear Console</button>
+          </div>
+          <div class="terminal-body" id="terminal-output">
+            <div class="log-line system">[SYSTEM] Model Fusion Command Center initialized.</div>
+            <div class="log-line system">[SYSTEM] Double Model Fusion pipeline ready on port 8000.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: VSA SLICE MANAGER -->
+      <section id="tab-slices" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>Vertical Slice Manager</h2>
+            <p>Parse, organize, and execute modular feature slices from <code>docs/active_task.md</code>.</p>
+          </div>
+          <button id="btn-open-add-slice-modal" class="btn btn-primary">
+            <span>+ Add New Slice</span>
+          </button>
+        </div>
+
+        <div class="slice-grid" id="slice-cards-container">
+          <!-- Dynamically populated slice cards -->
+        </div>
+      </section>
+
+      <!-- TAB 3: 3-ZONE EVALUATION MATRIX -->
+      <section id="tab-matrix" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>3-Zone Architecture Matrix Viewer</h2>
+            <p>Side-by-side evaluation of Gemini (Web Standard) vs DeepSeek-R1 (Deep Reasoning) models.</p>
+          </div>
+          <div class="pane-actions">
+            <select id="select-matrix-slice" class="form-select">
+              <option value="01_user_auth">01_user_auth</option>
+              <option value="02_data_ingestion">02_data_ingestion</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 3 Zone Cards Display -->
+        <div class="matrix-zones-grid">
+          <!-- Zone 1: Good -->
+          <div class="zone-card zone-good">
+            <div class="zone-header">
+              <h3>1. GUTER BEREICH (Confirmed Patterns)</h3>
+            </div>
+            <ul class="zone-list" id="matrix-list-good">
+              <li><strong>[Zod Schema Boundary]:</strong> Draft A enforced <code>z.string().uuid()</code> & <code>.min(12)</code> on credentials.</li>
+              <li><strong>[Password Hashing]:</strong> Draft B explicitly mandated Argon2id with 16MB memory cost (C-AUTH / F-CRY).</li>
+            </ul>
+          </div>
+
+          <!-- Zone 2: Discussion -->
+          <div class="zone-card zone-discussion">
+            <div class="zone-header">
+              <h3>2. DISKUSSIONSBEREICH (Conflicts & Decisions)</h3>
+            </div>
+            <ul class="zone-list" id="matrix-list-discussion">
+              <li><strong>[Rate Limiting Strategy]:</strong>
+                <div>Draft A: Distributed Redis Rate Limiter.</div>
+                <div>Draft B: In-Memory Map.</div>
+                <div class="decision-badge">[SELECTED] Draft A (Redis) for F-DOS horizontal scaling.</div>
+              </li>
+            </ul>
+          </div>
+
+          <!-- Zone 3: Rejected -->
+          <div class="zone-card zone-bad">
+            <div class="zone-header">
+              <h3>3. SCHLECHTER BEREICH (Rejected Patterns)</h3>
+            </div>
+            <ul class="zone-list" id="matrix-list-bad">
+              <li><strong>[Rejected from Draft B]:</strong> Direct JWT storage in <code>localStorage</code>.
+                <div class="reason-badge">Reason: Violates C-AUTH (OWASP A07:2025). Must use HttpOnly Secure Cookie.</div>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Full Fused Spec Preview -->
+        <div class="code-preview-card">
+          <div class="code-card-header">
+            <span>Generated Fused Slice Spec (<code>docs/slices/<span id="spec-filename">01_user_auth.md</span></code>)</span>
+          </div>
+          <pre class="code-block" id="matrix-spec-content">Loading spec content...</pre>
+        </div>
+      </section>
+
+      <!-- TAB 4: CODEULTRA CONTRACTS -->
+      <section id="tab-codeultra" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>CodeUltra Security Review Contracts</h2>
+            <p>Derive-don't-recall security enforcement matrix mapped by file archetypes & OWASP Top 10:2025.</p>
+          </div>
+        </div>
+
+        <!-- Interactive Predictive Review Gate Simulator -->
+        <div class="simulator-card">
+          <h3>Predictive Review Gate Simulator</h3>
+          <p>Test any file path to inspect automatically derived CodeUltra Contract IDs and OWASP/CWE mappings.</p>
+          <div class="simulator-input-row">
+            <input type="text" id="sim-filepath" class="form-input" value="src/features/user_auth/handlers/login.controller.ts">
+            <select id="sim-tier" class="form-select">
+              <option value="Full">Full Tier</option>
+              <option value="Core">Core Tier</option>
+            </select>
+            <button id="btn-test-gate" class="btn btn-primary">Classify Archetype</button>
+          </div>
+
+          <div id="sim-result" class="simulator-result-box">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+
+        <!-- Contract Rules Grid -->
+        <div class="contracts-grid" id="contracts-grid-container">
+          <!-- Dynamically populated from /api/archetypes -->
+        </div>
+      </section>
+
+      <!-- TAB 5: HARDWARE & ENGINES -->
+      <section id="tab-hardware" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>Hardware Engine & VRAM Monitor</h2>
+            <p>Configure and inspect local <code>llama.cpp</code> GPU models vs Cloud API providers.</p>
+          </div>
+          <button id="btn-save-config" class="btn btn-primary">Save Configuration</button>
+        </div>
+
+        <!-- VRAM Budget Bar -->
+        <div class="vram-card">
+          <div class="vram-header">
+            <h3>GPU VRAM Memory Allocation</h3>
+            <span class="vram-numbers">9.4 GB / 16.0 GB Used</span>
+          </div>
+          <div class="vram-bar-outer">
+            <div class="vram-bar-fill" style="width: 58.75%;"></div>
+          </div>
+          <div class="vram-legend">
+            <span class="legend-item"><span class="box box-local"></span> DeepSeek-R1-14B (Local 9.4 GB)</span>
+            <span class="legend-item"><span class="box box-code"></span> Qwen 2.5 Coder 14B (Swap 2.0s)</span>
+            <span class="legend-item"><span class="box box-free"></span> VRAM Budget Free (6.6 GB)</span>
+          </div>
+        </div>
+
+        <!-- VRAM Optimization Strategy Card -->
+        <div class="card p-4 mb-4" style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:12px;margin-bottom:20px;padding:16px;">
+          <h3 style="margin-top:0;font-size:1.1rem;color:var(--accent-cyan);display:flex;align-items:center;gap:8px;">
+            ⚡ VRAM Swap & Execution Strategy
+          </h3>
+          <p style="font-size:0.88rem;color:var(--text-muted);margin-bottom:12px;">
+            Choose whether to run 100% locally with GPU VRAM hot-swapping or allow optional hybrid cloud routing for secondary reasoning drafts.
+          </p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:flex-end;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label style="font-weight:600;display:block;margin-bottom:6px;font-size:0.78rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-secondary);">Optimization Mode</label>
+              <select id="select-vram-optimization" class="form-select" style="width:100%;height:42px;">
+                <option value="disabled">🏠 Local-First (Default: 100% Local VRAM Hot-Swapping, 0€ Cloud Cost)</option>
+                <option value="hybrid_api">⚡ Hybrid Cloud Routing (Accelerated: Route Draft B & Review B to Cloud/RunPod API)</option>
+              </select>
+            </div>
+            <div style="font-size:0.82rem;color:var(--text-muted);background:var(--bg-card);height:42px;display:flex;align-items:center;padding:0 14px;border-radius:var(--radius-md);border:1px solid var(--border-subtle);box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              <span><strong style="color:var(--accent-emerald);">Standard:</strong> 100% Local-First. Toggle to <em>Hybrid Cloud</em> if VRAM is a bottleneck.</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- HuggingFace GGUF Model Downloader Card -->
+        <div class="card p-4 mb-4" style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:12px;margin-bottom:20px;padding:16px;">
+          <h3 style="margin-top:0;font-size:1.1rem;color:var(--accent-cyan);display:flex;align-items:center;gap:8px;">
+            📥 Hugging Face GGUF Model Auto-Downloader
+          </h3>
+          <p style="font-size:0.88rem;color:var(--text-muted);margin-bottom:12px;">
+            Paste a Hugging Face GGUF download URL or repository path (e.g. <code>https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf</code> or <code>bartowski/Llama-3.2-3B-Instruct-GGUF/Llama-3.2-3B-Instruct-Q4_K_M.gguf</code>) to download and register it automatically.
+          </p>
+          <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;">
+            <input type="text" id="input-hf-url" class="form-input" placeholder="Hugging Face GGUF URL or owner/repo/file.gguf..." style="flex:1;height:42px;">
+            <button id="btn-download-hf-model" class="btn btn-primary" style="white-space:nowrap;height:42px;">Download & Register Model</button>
+          </div>
+          <div id="hf-download-progress-container" style="display:none;background:rgba(0,0,0,0.2);padding:12px;border-radius:8px;border:1px solid rgba(255,255,255,0.05);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:0.85rem;">
+              <span id="hf-download-filename" style="font-weight:600;font-family:var(--font-mono);color:var(--accent-cyan);">Model file</span>
+              <span id="hf-download-status-badge" class="step-status status-active">Downloading...</span>
+            </div>
+            <div class="vram-bar-outer" style="height:10px;margin-bottom:8px;">
+              <div id="hf-download-bar-fill" class="vram-bar-fill" style="width:0%;background:linear-gradient(90deg, var(--accent-cyan), var(--accent-emerald));"></div>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:0.8rem;color:var(--text-muted);">
+              <span id="hf-download-stats">0.0 MB / 0.0 MB (0.0 MB/s)</span>
+              <span id="hf-download-percent">0%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 10 Roles Configuration Grid -->
+        <div class="roles-config-grid" id="roles-config-container">
+          <!-- Dynamically generated from config -->
+        </div>
+      </section>
+
+      <!-- TAB 6: LANCEDB MEMORY -->
+      <section id="tab-memory" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>LanceDB Anti-Timeline Memory Inspector</h2>
+            <p>Maintain context hygiene under 8,000 tokens using Causal Metadata Filters.</p>
+          </div>
+        </div>
+
+        <div class="memory-grid">
+          <!-- Code State Table -->
+          <div class="memory-card">
+            <h3><code>code_state</code> Table (Upsert Mode)</h3>
+            <p class="card-subtitle">Only the newest code version exists per slice file.</p>
+            <table class="data-table" id="table-code-state">
+              <thead>
+                <tr>
+                  <th>File Path</th>
+                  <th>Slice</th>
+                  <th>Version</th>
+                  <th>Mode</th>
+                </tr>
+              </thead>
+              <tbody>
+                <!-- Populated via API -->
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Lessons Learned Table -->
+          <div class="memory-card">
+            <h3><code>lessons_learned</code> Table (Append-Only)</h3>
+            <p class="card-subtitle">Anonymized lessons learned from failing review cycles.</p>
+            <table class="data-table" id="table-lessons">
+              <thead>
+                <tr>
+                  <th>Slice</th>
+                  <th>Lesson Learned</th>
+                  <th>CWE Ref</th>
+                </tr>
+              </thead>
+              <tbody>
+                <!-- Populated via API -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 7: GRILL-ME AUDITOR -->
+      <section id="tab-grillme" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>Grill-Me AI Security Auditor</h2>
+            <p>Interactive interrogation mode powered by Gemini 3.6 Flash before slice implementation.</p>
+          </div>
+        </div>
+
+        <div class="grill-layout">
+          <div class="grill-input-card">
+            <h3>Start Grill-Me Interrogation</h3>
+            <div class="form-group">
+              <label>Target Slice / Feature</label>
+              <input type="text" id="grill-topic" class="form-input" value="01_user_auth">
+            </div>
+            <div class="form-group">
+              <label>Slice Description & Assumptions</label>
+              <textarea id="grill-desc" class="form-textarea" rows="4">User authentication and session management slice with Argon2id and JWT cookies.</textarea>
+            </div>
+            <button id="btn-run-grill" class="btn btn-primary w-full">Ask Uncomfortable Questions</button>
+          </div>
+
+          <div class="grill-questions-card">
+            <h3>Auditor Questions Output</h3>
+            <div id="grill-questions-box" class="grill-box">
+              <p class="placeholder-text">Enter feature details and click "Ask Uncomfortable Questions" to trigger Gemini Grill-Me interrogation.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 8: SONAR THREAT RESEARCH & LIVE CONTRACT AUDIT -->
+      <section id="tab-research" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>Perplexity Sonar Threat Research & Live Contract Audit</h2>
+            <p>Run live web research via Perplexity Sonar models (OpenRouter) to detect new CVEs/vulnerabilities, compare against review-contract.md, and auto-update rules.</p>
+          </div>
+        </div>
+
+        <div class="grill-layout">
+          <div class="grill-input-card">
+            <h3>Configure Live Research</h3>
+            <div class="form-group">
+              <label>Perplexity Sonar Model (OpenRouter)</label>
+              <select id="research-model-select" class="form-select">
+                <option value="perplexity/sonar-deep-research" selected>Perplexity Sonar Deep Research (Deep Web Scan)</option>
+                <option value="perplexity/sonar-reasoning">Perplexity Sonar Reasoning (Chain-of-Thought + Search)</option>
+                <option value="perplexity/sonar">Perplexity Sonar (Fast Web Search)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Research Topic & Technology Focus</label>
+              <textarea id="research-topic" class="form-textarea" rows="5">Latest 2025/2026 cybersecurity vulnerabilities, zero-days, OWASP updates, and emerging attack vectors for TypeScript, Node.js, Fastify, Next.js, WebCrypto, REST API controllers, and AI Agents.</textarea>
+            </div>
+            <button id="btn-run-research" class="btn btn-primary w-full" style="padding: 12px 16px; font-weight: 600; font-size: 0.9rem;">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <span>Run Sonar Research & Audit Contract</span>
+            </button>
+          </div>
+
+          <div class="grill-questions-card">
+            <h3>Live Research Output & Contract Audit</h3>
+            <div id="research-output-box" class="grill-box">
+              <p class="placeholder-text">Select a Perplexity Sonar model and click "Run Sonar Research & Audit Contract" to start live web research scan and review-contract.md evaluation.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 9: API KEYS & PROVIDER SETTINGS -->
+      <section id="tab-apikeys" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>Cloud API Keys & Provider Settings</h2>
+            <p>Configure OpenRouter and Native Cloud API Keys for Gemini, Anthropic, OpenAI, Mistral & Moonshot.</p>
+          </div>
+          <button id="btn-save-apikeys" class="btn btn-primary">Save API Keys (.env)</button>
+        </div>
+
+        <div class="api-keys-grid">
+
+          <!-- OpenRouter API Card -->
+          <div class="key-card highlight-card">
+            <div class="key-card-header">
+              <div class="key-brand">
+                <h3>OpenRouter API Key</h3>
+              </div>
+              <span id="badge-openrouter" class="key-status-badge badge-missing">Not Configured</span>
+            </div>
+            <p class="key-desc">Access 100+ models (Claude 3.5, Gemini 2.0 Flash, DeepSeek R1, Llama 3.3) via a single unified key.</p>
+            <div class="form-group">
+              <label>OPENROUTER_API_KEY</label>
+              <div class="input-with-button">
+                <input type="password" id="key-openrouter" class="form-input" placeholder="sk-or-v1-...">
+                <button class="btn btn-secondary btn-test-key" data-provider="openrouter">Test Key</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Google Gemini API Card -->
+          <div class="key-card">
+            <div class="key-card-header">
+              <div class="key-brand">
+                <h3>Google Gemini API Key</h3>
+              </div>
+              <span id="badge-gemini" class="key-status-badge badge-missing">Not Configured</span>
+            </div>
+            <p class="key-desc">Native integration for Gemini 3.6 Flash, Gemini 2.0 Flash, and Gemini 1.5 Pro.</p>
+            <div class="form-group">
+              <label>GEMINI_API_KEY</label>
+              <div class="input-with-button">
+                <input type="password" id="key-gemini" class="form-input" placeholder="AIzaSy...">
+                <button class="btn btn-secondary btn-test-key" data-provider="gemini">Test Key</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Anthropic Claude API Card -->
+          <div class="key-card">
+            <div class="key-card-header">
+              <div class="key-brand">
+                <h3>Anthropic Claude API Key</h3>
+              </div>
+              <span id="badge-anthropic" class="key-status-badge badge-missing">Not Configured</span>
+            </div>
+            <p class="key-desc">Native integration for Claude 3.5 Sonnet / Claude 3.5 Haiku as Fallback Referee.</p>
+            <div class="form-group">
+              <label>ANTHROPIC_API_KEY</label>
+              <div class="input-with-button">
+                <input type="password" id="key-anthropic" class="form-input" placeholder="sk-ant-...">
+                <button class="btn btn-secondary btn-test-key" data-provider="anthropic">Test Key</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- OpenAI API Card -->
+          <div class="key-card">
+            <div class="key-card-header">
+              <div class="key-brand">
+                <h3>OpenAI API Key</h3>
+              </div>
+              <span id="badge-openai" class="key-status-badge badge-missing">Not Configured</span>
+            </div>
+            <p class="key-desc">Native integration for GPT-4o, GPT-4o-mini, and o3-mini models.</p>
+            <div class="form-group">
+              <label>OPENAI_API_KEY</label>
+              <div class="input-with-button">
+                <input type="password" id="key-openai" class="form-input" placeholder="sk-proj-...">
+                <button class="btn btn-secondary btn-test-key" data-provider="openai">Test Key</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Mistral AI Card -->
+          <div class="key-card">
+            <div class="key-card-header">
+              <div class="key-brand">
+                <h3>Mistral AI API Key</h3>
+              </div>
+              <span id="badge-mistral" class="key-status-badge badge-missing">Not Configured</span>
+            </div>
+            <p class="key-desc">Native integration for Mistral Large & Codestral models.</p>
+            <div class="form-group">
+              <label>MISTRAL_API_KEY</label>
+              <div class="input-with-button">
+                <input type="password" id="key-mistral" class="form-input" placeholder="mistral-...">
+                <button class="btn btn-secondary btn-test-key" data-provider="mistral">Test Key</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Moonshot Kimi Card -->
+          <div class="key-card">
+            <div class="key-card-header">
+              <div class="key-brand">
+                <h3>Moonshot AI API Key</h3>
+              </div>
+              <span id="badge-moonshot" class="key-status-badge badge-missing">Not Configured</span>
+            </div>
+            <p class="key-desc">Native integration for Moonshot Kimi long-context reasoning models.</p>
+            <div class="form-group">
+              <label>MOONSHOT_API_KEY</label>
+              <div class="input-with-button">
+                <input type="password" id="key-moonshot" class="form-input" placeholder="sk-...">
+                <button class="btn btn-secondary btn-test-key" data-provider="moonshot">Test Key</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- RunPod Hosted Model Card -->
+          <div class="key-card highlight-card">
+            <div class="key-card-header">
+              <div class="key-brand">
+                <h3>RunPod Hosted Model (Serverless / Pod)</h3>
+              </div>
+              <span id="badge-runpod" class="key-status-badge badge-missing">Not Configured</span>
+            </div>
+            <p class="key-desc">Integration for custom vLLM / Ollama models hosted on RunPod Serverless or Dedicated GPU Pods.</p>
+            <div class="form-group">
+              <label>RUNPOD_API_KEY</label>
+              <div class="input-with-button">
+                <input type="password" id="key-runpod" class="form-input" placeholder="rpd_...">
+                <button class="btn btn-secondary btn-test-key" data-provider="runpod">Test Key</button>
+              </div>
+            </div>
+            <div class="form-group" style="margin-top:10px;">
+              <label>RUNPOD_BASE_URL (Optional Custom Endpoint / Pod URL)</label>
+              <input type="text" id="url-runpod" class="form-input" placeholder="e.g. https://api.runpod.ai/v2/{ENDPOINT_ID}/openai/v1 or https://{POD_ID}-8000.proxy.runpod.net/v1">
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+    </main>
+
+  </div>
+
+  <!-- Add New Slice Modal -->
+  <div id="modal-add-slice" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Create New Vertical Slice</h3>
+        <button id="btn-close-slice-modal" class="btn-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Slice Name (ID)</label>
+          <input type="text" id="new-slice-name" class="form-input" placeholder="e.g. 03_payment_gateway">
+        </div>
+        <div class="form-group">
+          <label>Description & Scope</label>
+          <input type="text" id="new-slice-desc" class="form-input" placeholder="e.g. Secure Stripe checkout controller and repository slice">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-cancel-slice" class="btn btn-secondary">Cancel</button>
+        <button id="btn-save-slice" class="btn btn-primary">Create Slice</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/app.js" type="module"></script>
+</body>
+</html>

@@ -1,0 +1,168 @@
+Das vereint dein System zu einer absolut wasserdichten **Enterprise-Software-Manufaktur**!
+
+Durch die Kombination des **Tech-Talks (Model-Fusion & Grill-Me)** und des **CodeUltra Review Contracts (Derive-don't-recall & Archetypen)** schließt du die letzte verbliebene Schwachstelle von LLM-Pipelines: **Blinde Flecken und subjektive Security-Schätzungen**.
+
+Hier ist die finale Gesamtsynthese deines Systems auf deiner CachyOS-Kiste.
+
+---
+
+## 1. Das Herzstück: Der 12-Schritte-Ablauf pro Slice
+
+Anstatt dass *ein* Modell unhinterfragt Code generiert, läuft jeder Slice durch den strengen Doppel-Fusion-Prozess aus dem Tech-Talk:
+
+```text
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│ PHASE 1 & 2: BRAINSTORMING & GRILL-ME                                            │
+│ 1. Brainstorming: Freier Dialog zwischen Entwickler & KI.                        │
+│ 2. Grill-Me (Gemini 3.6 Flash): KI stellt unbequeme Fragen & deckt Lücken auf.  │
+└────────────────────────────────────────┬─────────────────────────────────────────┘
+                                         │
+                                         ▼
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│ PHASE 3: ARCHITEKTUR-FUSION (Doppel-Entwurf & Judge-Anonymisierung)              │
+│ 3. Entwurf A (Gemini 3.6 Flash): Breitenwissen, API-First, Web-Standards.         │
+│ 4. Entwurf B (DeepSeek-R1-14B): Deep Reasoning im <think>-Modus, Edge-Cases.     │
+│ 5. Judge (Gemini 3.6 Flash): <think>-Tags gefiltert + A/B-Randomisierung.        │
+│ 6. Fusion: Schmelzt [Guter Bereich] & [Diskussion] zu einer sauberen Spec.       │
+└────────────────────────────────────────┬─────────────────────────────────────────┘
+                                         │
+                                         ▼
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│ PHASE 4 & 5: LOKALE CODE-UMSETZUNG, AUTO-DEPENDENCY SYNC & REGRESSION            │
+│ 7. CodeMonkey (Qwen 2.5 Coder 14B via llama.cpp): Coded stur nach Fused Spec.    │
+│ 7b. Auto-Dependency Sync: Parsed Imports, aktualisiert package.json & npm inst.  │
+│ 8. Vitest Engineer: Führt Unit- & Full Suite Regressions-Tests aller Slices aus. │
+└────────────────────────────────────────┬─────────────────────────────────────────┘
+                                         │
+                                         ▼
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│ PHASE 6 & LOOP: REVIEW-FUSION, ANONYMISIERUNG & ESKALATION                       │
+│ 9. Review A (Gemini) & Review B (DeepSeek): Prüfen Code getrennt gegen Contract. │
+│ 10. Review-Judge: Strippt Modell-Muster, randomisiert A/B, konsolidiert Findings.│
+│ 11. Review-Fusion: Erstellt EINZIGEN konsolidierten Fix-Katalog für Qwen Coder.  │
+│ 12. Fallback-Loop: Ab Versuch #3 übernimmt Claude Sonnet/Fable als Schiedsrichter│
+└──────────────────────────────────────────────────────────────────────────────────┘
+
+```
+
+---
+
+## 2. Das Gesetz: Der CodeUltra Review Contract (Derive, Don't Recall)
+
+Damit die KIs beim Entwurf und Audit nicht frei "raten", was gefährlich sein könnte, gilt die strikte Regel aus dem `review-contract.md`: Der Dateityp (Archetyp) bestimmt zwingend die Prüfkriterien.
+
+Das Harness liest den Dateipfad und erzwingt automatisch die Zuordnung:
+
+| Dateipfad / Archetyp
+
+ | Pflicht-Kriterien (Core Tier)
+
+ | Erweiterungen (Full Tier)
+
+ |
+| --- | --- | --- |
+| **HTTP Controller / Route Handler**<br> | `C-AC` (IDOR), `C-INJ` (XSS/SQLi), `C-VAL` (Zod), `C-CFG`<br> | `F-EXC` (Error Leaks), `F-MASS` (Mass Assign), `F-DOS` (Rate Limits)
+
+ |
+| **DB Repository / DAO Layer**<br> | `C-INJ` (Parameterized Queries), `C-AC` (Ownership in Query)
+
+ | `F-TOC` (TOCTOU / Race Conditions)
+
+ |
+| **Auth / Session / Token Module**<br> | `C-AUTH` (Token Handling), `C-AC`, `C-CFG`<br> | `F-CRY` (Argon2/bcrypt), `F-INT` (JWT Integrity), `F-DES` (Lockout)
+
+ |
+| **Input DTO / Schema Validator**<br> | `C-VAL` (Schema Boundaries), `C-INJ`<br> | `F-MASS` (Mass Assignment Protection)
+
+ |
+| **LLM / Agent Integration**<br> | `C-AC`, `C-VAL`<br> | `F-LLM` (LLM01–10), `F-ASI` (ASI01–10 Agentic), `F-CMP` (EU AI Act/DSGVO)
+
+ |
+
+> **Der Vorteil:** Ein *Predictive Review Gate* entsteht nicht mehr durch vage Prompts, sondern wird deterministisch aus dieser Tabelle abgeleitet. Der CodeMonkey baut dadurch von der ersten Zeile an genau die Abwehrmechanismen ein, die der spätere Review-Judge kontrolliert.
+> 
+> 
+
+---
+
+## 3. Das Hardware- & Modell-Mapping für dein VRAM
+
+Da bis zu 12 Modellaufrufe pro Slice stattfinden, setzen wir kleine, extrem schnelle Modelle für die sture Arbeit und Cloud-Goliaths für das kritische Urteil ein:
+
+| Task | Backend / Runner | Eingesetztes Modell | VRAM / Kosten |
+| --- | --- | --- | --- |
+| **Brainstorming & Grill-Me**<br> | Cloud API | **Gemini 3.6 Flash**<br> | Bruchteile von Cents, ultraschnell |
+| **Entwurf A (Architektur)**<br> | Cloud API | **Gemini 3.6 Flash**<br> | Breites System- & API-Wissen |
+| **Entwurf B (Architektur)**<br> | `llama.cpp` (Lokal) | **DeepSeek-R1-14B**<br> | Läuft komplett in 16 GB VRAM (`-fa -ngl 99`) |
+| **Judge & Fusion**<br> | Cloud API | **Gemini 3.6 Flash**<br> | Anonymisierter Matrix-Vergleich
+
+ |
+| **CodeMonkey & Vitest**<br> | `llama.cpp` (Lokal) | **Qwen 2.5 Coder 14B**<br> | 2 Sek. VRAM-Swap; 0 € Kosten, volle Speed |
+| **Review A & Review B**<br> | Cloud & Lokal | **Gemini 3.6 Flash** + **DeepSeek-R1**<br> | Zwei völlig unabhängige Blicke auf den Code
+
+ |
+| **Review-Judge & Fusion**<br> | Cloud API | **Gemini 3.6 Flash**<br> | Erstellt konsolidierten Fix-Katalog
+
+ |
+| **Loop Fallback (ab Anlauf 3)**<br> | Cloud API | **Claude Sonnet / Fable 5**<br> | Löst verfahrene Situationen als Schiedsrichter
+
+ |
+
+> **Hinweis zur VRAM-Optimierung (Local-First als Standard):** Standardmäßig läuft die Ausführung 100 % lokal (Local-First mit `llama.cpp` Hot-Swapping für Entwurf B, Review B und CodeMonkey, 0 € Zusatzkosten). Über die Einstellungen (`vram_swap_optimization`) kann optional der *Hybrid Cloud Mode* aktiviert werden, um VRAM-Ladezeiten bei Bedarf durch Routing über Cloud/RunPod APIs zu verkürzen.
+
+---
+
+## 4. Konkretes Beispiel: Der Evaluator-Output (3-Zonen-Matrix)
+
+Wenn der Judge (Gemini) die Entwürfe von Entwurf A (Gemini) und Entwurf B (DeepSeek) vergleicht, erzeugt er exakt diese Form:
+
+```markdown
+# ARCHITECTURE EVALUATION MATRIX: 02_user_auth
+
+### 🟢 1. GUTER BEREICH (Bestätigte Patterns)[cite: 1]
+- **[Zod Validation]:** Konzept A hat perfekte Grenzwerte für Passwörter (`.min(12)`).
+- **[Password Hashing]:** Konzept B fordert explizit Argon2id mit Salt (entspricht C-AUTH / F-CRY)[cite: 2].
+
+### 🟡 2. DISKUSSIONSBEREICH (Konflikte & Entscheidungen)[cite: 1]
+- **Konflikt Rate-Limiting:** Konzept A nutzt Redis, Konzept B ein In-Memory Map.
+  - **Entscheidung:** Wir wählen Konzept A (Redis), um F-DOS / OWASP A06 bei verteilten Instanzen zu erfüllen[cite: 2].
+
+### 🔴 3. SCHLECHTER BEREICH (Verworfene Ansätze)[cite: 1]
+- **[Verworfen aus Konzept B]:** JWT-Token sollte im `localStorage` gespeichert werden.
+  - **Grund:** Verstoß gegen C-AUTH (CWE-522 / OWASP A07:2025). MUSS in HttpOnly/Secure Cookie[cite: 2].
+
+---
+
+# FINAL FUSED SLICE SPECIFICATION (`docs/slices/02_user_auth.md`)[cite: 1]
+*(Enthält NUR die fusionierten Bausteine für Qwen Coder)*[cite: 1]
+
+```
+
+---
+
+## 5. Das Anti-Timeline RAG-Gedächtnis (LanceDB)
+
+Um die Context-Hygiene unter **8.000 Tokens** zu halten:
+
+1. **`code_state` (Upsert):** Wenn ein Slice refactored wird, löscht `harness.py` das alte Vektorsegment für diese Datei in LanceDB. Es existiert **nur die allerneueste Version**.
+2. **`lessons_learned` (Append-Only):** Wenn Qwen Coder einen Fehler nach einem Review-Fail korrigieren musste, wird die Lehre daraus anonymisiert gespeichert (*"Achtung: Bei Express-Middleware immer `next(err)` im Catch-Block aufrufen"*).
+3. **Causal Metadata Filter:** Queries suchen immer nur im Code mit `updated_at_slice <= current_slice`. Code aus der Zukunft bleibt physikalisch unsichtbar.
+
+---
+
+## 6. Die 8 Enterprise-Architektur- & Security-Pfeiler
+
+1. **🔄 VRAM Hot-Swapping & Hybrid Routing:** Local-First als Standard (0 € Kosten, volle Privatsphäre), optionales Hybrid Cloud Routing per UI-Toggle.
+2. **🗄️ Cross-Slice State & DB-Migrationen:** Automatische Re-Export-Registrierung (`src/shared/types.ts`) und Erzwingung von Schema-Migrationen (`src/migrations/`).
+3. **🧪 Integrations- & E2E-Testing:** Neben Vitest Unit-Tests werden echte HTTP-Endpoints & DB-Grenzen containerisiert geprüft.
+4. **🕵️ Judge-Bias Protection:** `<think>`-Tag-Filterung, Anonymisierung & A/B-Randomisierung vor jedem Judge-Entscheid.
+5. **📦 Auto-Dependency & Env Sync:** Automatischer NPM-Dependency-Sync (`package.json`) + Zod Runtime Environment Schema (`src/shared/env.ts`).
+6. **🛑 Full Suite Regressionsprüfung:** Vitest prüft nach jedem Slice zwingend die gesamte Test-Suite aller Vertikalen Slices.
+7. **🛡️ Git Branch Isolierung & Safety Limits:** Slices laufen in isolierten Git-Branches (`feature/slice-name`) mit automatischem Fallback.
+8. **🔍 AST-Slicing Context Hygiene:** Nur exportierte Interfaces und Typsignaturen werden im Prompt übergeben, um Context-Blur unter 8.000 Tokens zu halten.
+
+---
+
+### Das Fazit für dein System
+
+Mit diesem finalen Bauplan besitzt du eine Architektur, die **blinde Flecken durch Doppel-Fusion eliminiert**, **Security durch abgeleitete Archetypen erzwingt**, **Latenz und Kosten durch lokales `llama.cpp` Modell-Swapping minimal hält**, **durch Git-Isolierung & Full Regressions-Tests absolut stabil bleibt** und **durch den Fallback-Schalter nie in Endlosschleifen hängenbleibt**.

@@ -1,0 +1,39 @@
+version: '3.8'
+
+services:
+  model-fusion:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: model-fusion:0.1
+    container_name: model-fusion-v0.1
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - PORT=8000
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - MISTRAL_API_KEY=${MISTRAL_API_KEY:-}
+      - MOONSHOT_API_KEY=${MOONSHOT_API_KEY:-}
+      - RUNPOD_API_KEY=${RUNPOD_API_KEY:-}
+      - RUNPOD_BASE_URL=${RUNPOD_BASE_URL:-}
+    volumes:
+      # Persist feature slices & task queue
+      - ./docs:/app/docs
+      # Persist downloaded GGUF models
+      - ./models:/app/models
+      # Persist LanceDB vector memory
+      - ./.lancedb:/app/.lancedb
+      # Persist secret vault & configuration files
+      - ./.harness_secrets.enc:/app/.harness_secrets.enc
+      - ./.master.key:/app/.master.key
+      - ./.harness_config.json:/app/.harness_config.json
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/status"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
