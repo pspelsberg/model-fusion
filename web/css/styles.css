@@ -191,6 +191,18 @@ code, pre {
   border-color: rgba(255, 255, 255, 0.15);
 }
 
+.btn-danger {
+  background: rgba(244, 63, 94, 0.12);
+  border: 1px solid rgba(244, 63, 94, 0.3);
+  color: #f87171;
+}
+
+.btn-danger:hover {
+  background: rgba(244, 63, 94, 0.25);
+  border-color: rgba(244, 63, 94, 0.5);
+  color: #fb7185;
+}
+
 .btn-text {
   background: none;
   border: none;

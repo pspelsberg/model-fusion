@@ -112,7 +112,10 @@ NATIVE_KEYS_MAP = {
     "openai": "OPENAI_API_KEY",
     "mistral": "MISTRAL_API_KEY",
     "moonshot": "MOONSHOT_API_KEY",
-    "runpod": "RUNPOD_API_KEY"
+    "runpod": "RUNPOD_API_KEY",
+    "genesis_cloud": "GENESIS_CLOUD_API_KEY",
+    "nebius": "NEBIUS_API_KEY",
+    "scaleway": "SCALEWAY_API_KEY"
 }
 
 def load_config() -> Optional[Dict[str, Any]]:
@@ -133,7 +136,18 @@ def save_config(config_data: Dict[str, Any]) -> None:
 
 def generate_default_config() -> Dict[str, Any]:
     """Generates default config without prompt (useful for non-interactive / testing)."""
-    cfg = {"language": "en", "vram_swap_optimization": "disabled", "roles": {}, "version": "1.0.0"}
+    cfg = {
+        "language": "en",
+        "vram_swap_optimization": "disabled",
+        "ultra_thinking": {
+            "enabled": False,
+            "mode": "part_a_and_judge",
+            "max_iterations": 3,
+            "token_limit": 8000
+        },
+        "roles": {},
+        "version": "1.0.0"
+    }
     for r in PIPELINE_ROLES:
         role_cfg = {
             "execution_type": r["default_type"],
@@ -167,7 +181,26 @@ def run_cli_wizard(interactive: bool = True) -> Dict[str, Any]:
     vram_opt_choice = input("  Choice [Default: 1]: ").strip()
     vram_swap_opt = "hybrid_api" if vram_opt_choice == "2" else "disabled"
 
-    config_data = {"language": "en", "vram_swap_optimization": vram_swap_opt, "roles": {}, "version": "1.0.0"}
+    print("\n--- Ultra-Thinking Mode (Multi-Perspective Self-Refinement) ---")
+    print("  Enable Ultra-Thinking (up to 3 LLM calls per draft/judge with 8,000 Token Guard)?")
+    print("    [1] Disabled (Default: Single LLM call)")
+    print("    [2] Part A & Judge Roles (Draft A, Arch Judge, Review Draft A, Review Judge)")
+    print("    [3] All Drafts & Judges")
+    ut_choice = input("  Choice [Default: 1]: ").strip()
+    if ut_choice == "2":
+        ut_cfg = {"enabled": True, "mode": "part_a_and_judge", "max_iterations": 3, "token_limit": 8000}
+    elif ut_choice == "3":
+        ut_cfg = {"enabled": True, "mode": "all_drafts_and_judges", "max_iterations": 3, "token_limit": 8000}
+    else:
+        ut_cfg = {"enabled": False, "mode": "disabled", "max_iterations": 3, "token_limit": 8000}
+
+    config_data = {
+        "language": "en",
+        "vram_swap_optimization": vram_swap_opt,
+        "ultra_thinking": ut_cfg,
+        "roles": {},
+        "version": "1.0.0"
+    }
 
     for r in PIPELINE_ROLES:
         role_id = r["id"]

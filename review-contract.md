@@ -125,6 +125,8 @@ path must cover; the Opus/`full` path additionally covers "Adds (Full)".
 | **LLM / agent orchestration** | C-AC, C-VAL | F-LLM, F-ASI, F-CMP |
 
 Notes on use:
+- **C-STK-ALIGN (Project Stack Alignment):** All generated code (controllers, schemas, specs, repositories) MUST match the project's native stack (`package.json`). For TypeScript VSA projects, use Express, Zod for validation, and Vitest for testing specs — do NOT inject alien framework dependencies (e.g. NestJS testing modules or Joi) unless explicitly configured.
+- **C-VAL-ZOD (Zod Strict Boundary Validation):** Input schemas must strictly use `z.object({...}).strict()` to prevent mass assignment (F-MASS) and unexpected property injection.
 - *In Core, `C-SEC` (hardcoded secrets) is folded into `C-CFG` for config files —
   the small path still forbids hardcoded keys, it just doesn't carry the full
   key-management criterion.*

@@ -1,0 +1,20 @@
+{
+  "name": "model-fusion-workspace",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^1.6.0"
+  },
+  "dependencies": {
+    "@nestjs/testing": "*",
+    "@nestjs/typeorm": "*",
+    "class-validator": "*",
+    "@nestjs/passport": "*",
+    "typeorm": "*",
+    "zod": "*",
+    "@nestjs/common": "*"
+  }
+}

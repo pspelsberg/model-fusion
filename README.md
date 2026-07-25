@@ -3,7 +3,6 @@
 > **Enterprise Software Manufacturing Powered by Vertical Slice Architecture (VSA), Dual-Model Fusion & Hardened CodeUltra Security Contracts.**
 
 ---
-
 ## Table of Contents
 
 1. [Overview & Core Concept](#overview--core-concept)
@@ -15,7 +14,8 @@
    - [Hugging Face GGUF Model Auto-Downloader](#hugging-face-gguf-model-auto-downloader)
    - [Anti-Timeline Vector Memory (LanceDB)](#anti-timeline-vector-memory-lancedb)
    - [Multilingual LLM Response Control](#multilingual-llm-response-control-english--deutsch)
-   - [Predictive Review Gate Simulator](#predictive-review-gate-simulator)
+   - [Ultra-Thinking Mode](#ultra-thinking-mode-multi-perspective-self-refinement--context-guard)
+   - [GPU Locking Queue & Concurrency Manager](#gpu-locking-queue--concurrency-manager)
 4. [Security Architecture & CodeUltra Contracts](#security-architecture--codeultra-contracts)
 5. [Model Library & Multi-Provider Ecosystem](#model-library--multi-provider-ecosystem)
 6. [Hardware, VRAM & Execution Strategy](#hardware-vram--execution-strategy)
@@ -70,7 +70,7 @@ Every feature slice (Use-Case) follows a strict 12-phase automated pipeline with
 │ 11. Review Fusion: Produces a SINGLE consolidated Fix-Catalog for CodeMonkey.    │
 │ 12. Fallback Escalation: Claude Sonnet takes over as referee from attempt #2.    │
 │ Post-Phase: Persists lessons to LanceDB & merges Git branch to main.             │
-└──────────────────────────────────────────────────────────────────────────────────┘
+└────────────────────────────────────────┬─────────────────────────────────────────┘
 ```
 
 ---
@@ -107,8 +107,15 @@ Keeps total prompt context strictly below **8,000 tokens**:
 - Global header toggle (`LLM Response Language: English | Deutsch`, Default: English).
 - Automatically injects language directives into system prompts across all 10 pipeline roles (`[LANGUAGE DIRECTIVE]: Respond strictly in English` / `Antworte strikt auf Deutsch`).
 
-### Predictive Review Gate Simulator
-- Interactive UI tool on the Web Dashboard allowing developers to input any file path and inspect its derived CodeUltra Contract IDs, mandatory criteria, and target archetype rules.
+### Ultra-Thinking Mode (Multi-Perspective Self-Refinement & Context Guard)
+- **Multi-Turn Critique Loop:** Optional self-refinement mode for Part A drafts (`arch_draft_a`, `review_draft_a`) and Judge roles (`arch_judge`, `review_judge`).
+- **Alternative Perspective Re-Interrogation:** The LLM receives its previous thinking/output, examines it critically from alternative architectural and defensive security angles (identifying edge cases, hidden assumptions, race conditions, missing error handlers), and refines the draft up to 3 LLM calls before passing it forward.
+- **Automated 8,000 Token Context Window Safety Guard:** Continuously tracks accumulated input prompt and generated output tokens. If the context window limit (default: 8,000 tokens) is reached after Call #1 or #2, the engine halts early and returns the current response immediately so the pipeline proceeds without running out of context.
+
+### GPU Locking Queue & Concurrency Manager
+- **Parallel Cloud Dispatching:** Executes concurrent Cloud API calls (Gemini, Claude, OpenRouter) asynchronously without blocking execution.
+- **Local GPU Mutex Lock:** Enforces a single-process GPU lock for local `llama.cpp` model loads to prevent VRAM memory fragmentation or allocation collisions when multiple jobs run simultaneously.
+- **Real-Time Terminal Queue Status:** Displays active parallel cloud jobs alongside `llama.cpp` lock state (`🔒 BUSY` / `🟢 IDLE`) in the live dashboard terminal logs.
 
 ---
 
@@ -125,10 +132,10 @@ The system enforces the **"Derive, Don't Recall"** security principle as specifi
 
 ### Hardened Application Security (Security Score 10/10)
 - **Local Secret Vault (`crypto_vault.py`):** API keys are encrypted locally using **AES-256-CTR + HMAC-SHA256 (Encrypt-then-MAC)** stored in `.harness_secrets.enc` with `.master.key` secured under `chmod 0600`.
-- **Zero Secret Exposure:** `GET /api/keys` returns masked strings only (`sk-or-v1-...abcd`), never exposing raw plaintext keys across HTTP.
-- **CSRF & Origin Protection:** Strict Origin/Referer verification (`localhost` / `127.0.0.1` restriction) and process-specific 256-Bit `X-CSRF-Token` headers for mutating POST endpoints.
+- **Zero Secret Exposure & Key Deletion:** `GET /api/keys` returns masked strings only (`sk-or-v1-...abcd`), never exposing raw plaintext keys across HTTP. Supports 1-click key deletion (`DELETE /api/keys`).
+- **CSRF & Origin Protection:** Strict Origin/Referer verification (`localhost` / `127.0.0.1` restriction) and process-specific 256-Bit `X-CSRF-Token` headers for mutating POST and DELETE endpoints.
 - **SSRF Safety Guard (`is_safe_url`):** Validates HTTP/HTTPS schemes and resolves IPv4/IPv6 addresses to block requests to loopback, private RFC1918 ranges, or cloud metadata endpoints.
-- **In-Memory Rate Limiting (CWE-400 / F-DOS):** Sliding-window rate limiter restricting POST requests (max 30 requests per 10 seconds).
+- **In-Memory Rate Limiting (CWE-400 / F-DOS):** Sliding-window rate limiter restricting POST/DELETE requests (max 30 requests per 10 seconds).
 - **Agentic Docker Sandboxing (OWASP ASI05):** Test runners execute inside isolated, unprivileged Docker containers (`node:20-alpine`) with strict network isolation.
 - **Path Traversal Protection (CWE-22):** Strict regex validation (`validate_slice_name`) and absolute path checks prevent directory traversal.
 
@@ -138,13 +145,17 @@ The system enforces the **"Derive, Don't Recall"** security principle as specifi
 
 Model Fusion supports flexible assignment of Cloud APIs and Local GGUF models across **10 distinct pipeline roles**:
 
-- **Perplexity Sonar Web Research (OpenRouter):** `perplexity/sonar-deep-research`, `perplexity/sonar-reasoning`, `perplexity/sonar`
+- **OpenRouter Thinking & Cloud Models:** `thinkingmachines/inkling`, `perplexity/sonar-deep-research`, `perplexity/sonar-reasoning`, `perplexity/sonar`, `google/gemini-3.6-flash-thinking`, `anthropic/claude-5-sonnet-thinking`
 - **Google Gemini (Thinking & Native):** `gemini-3.6-flash`, `gemini-3.5-flash-lite`, `gemini-2.0-flash`, `gemini-1.5-pro`
 - **OpenAI (GPT-5.6 & o-Series):** `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-4o`, `o3-mini`
 - **Anthropic Claude:** `claude-5-sonnet`, `claude-4.5-haiku`, `claude-5-opus`, `fable-5`
 - **Mistral AI:** `mistral-4-small`, `devstral-2`, `codestral`
 - **Moonshot, Zhipu, Laguna & MiniMax:** `kimi-k3`, `glm-5.2`, `laguna-s-2.1`, `laguna-xs-2.1`, `minimax-m3`
 - **RunPod Hosted Models:** Custom Ollama/vLLM endpoints hosted on RunPod Serverless or Dedicated GPU Pods.
+- **🇪🇺 DSGVO Cloud Providers (EU Datacenters):**
+  - **Nebius AI Studio:** High-performance EU inference endpoints & GPU Cloud (Netherlands & Finland datacenters).
+  - **Scaleway Generative AI:** European Cloud endpoints & GPU instances (Paris, Amsterdam, Warsaw datacenters).
+  - **Genesis Cloud:** Green GPU Cloud Provider headquartered in Germany (EU & Iceland datacenters, 100% green energy).
 - **Local GGUF Models (llama.cpp):** `deepseek-r1-14b.gguf`, `qwen2.5-coder-14b.gguf`, `llama-3.1-8b-instruct.gguf`, or any custom `.gguf` file downloaded via the Hugging Face manager.
 
 ---
@@ -217,11 +228,11 @@ Then open your browser at **http://localhost:8000**.
 2. **VSA Slice Manager:** Parse `docs/active_task.md`, toggle slice completion states, create new slices via modal, and trigger runs.
 3. **3-Zone Matrix Spec:** Interactive side-by-side matrix viewer (Good, Discussion, Bad) and generated specification Markdown preview.
 4. **CodeUltra Contracts:** Predictive Review Gate Simulator for file classification and security contract rules catalog.
-5. **Hardware & Engines:** Live VRAM memory monitor, VRAM Swap Strategy selector, Hugging Face GGUF Auto-Downloader, and 10 role model configuration grid.
+5. **Hardware & Engines:** Live VRAM memory monitor, VRAM Swap Strategy selector, Hugging Face GGUF Auto-Downloader, and 10 role model configuration grid with Ultra-Thinking toggles.
 6. **LanceDB Memory:** Inspector for `code_state` (Upsert mode) and `lessons_learned` (Append-only mode) tables and context hygiene statistics.
 7. **Grill-Me Auditor:** Interactive security interrogation wizard triggering Gemini 3.6 Flash.
 8. **Sonar Threat Research:** Perplexity Sonar web research engine and automated `review-contract.md` audit studio.
-9. **API Keys & Settings:** Encrypted local vault key management with live API testing for OpenRouter, Gemini, OpenAI, Claude, Mistral, Moonshot, and RunPod.
+9. **API Keys & Settings:** Encrypted local vault key management with key deletion and live API testing for OpenRouter, Gemini, OpenAI, Claude, Mistral, Moonshot, RunPod, Nebius, Scaleway, and Genesis Cloud.
 
 ### REST API Reference
 
@@ -250,6 +261,9 @@ Then open your browser at **http://localhost:8000**.
 - `POST /api/models/download` – Initiates asynchronous Hugging Face GGUF model download.
 - `POST /api/research_threats` – Executes Perplexity Sonar web research and LLM contract evaluation.
 - `POST /api/apply_contract_update` – Appends proposed threat intelligence rules to `review-contract.md` and LanceDB.
+
+#### DELETE Endpoints (CSRF & Origin Protected)
+- `DELETE /api/keys` – Securely deletes an API key or provider endpoint URL from `.harness_secrets.enc`.
 
 ---
 

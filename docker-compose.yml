@@ -20,6 +20,12 @@ services:
       - MOONSHOT_API_KEY=${MOONSHOT_API_KEY:-}
       - RUNPOD_API_KEY=${RUNPOD_API_KEY:-}
       - RUNPOD_BASE_URL=${RUNPOD_BASE_URL:-}
+      - GENESIS_CLOUD_API_KEY=${GENESIS_CLOUD_API_KEY:-}
+      - GENESIS_CLOUD_BASE_URL=${GENESIS_CLOUD_BASE_URL:-}
+      - NEBIUS_API_KEY=${NEBIUS_API_KEY:-}
+      - NEBIUS_BASE_URL=${NEBIUS_BASE_URL:-}
+      - SCALEWAY_API_KEY=${SCALEWAY_API_KEY:-}
+      - SCALEWAY_BASE_URL=${SCALEWAY_BASE_URL:-}
     volumes:
       # Persist feature slices & task queue
       - ./docs:/app/docs

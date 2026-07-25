@@ -35,7 +35,11 @@ yarn-error.log*
 *.swp
 *.swo
 
-# Temporary Scratch Files
+# Archives & Build Artifacts
+*.zip
+*.tar.gz
+
+# Temporary Scratch & Log Files
 scratch/
 tmp/
 *.log

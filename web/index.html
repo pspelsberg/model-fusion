@@ -495,6 +495,41 @@
           </div>
         </div>
 
+        <!-- Ultra-Thinking Mode Settings Card -->
+        <div class="card p-4 mb-4" style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:12px;margin-bottom:20px;padding:16px;">
+          <h3 style="margin-top:0;font-size:1.1rem;color:var(--accent-purple, #a855f7);display:flex;align-items:center;gap:8px;">
+            🧠 Ultra-Thinking Mode (Multi-Perspective Self-Refinement & Token Guard)
+          </h3>
+          <p style="font-size:0.88rem;color:var(--text-muted);margin-bottom:12px;">
+            Enables multi-turn critical reflection loops (up to 3 iterations) for Part A drafts and Judge roles before output is passed forward. Includes an automated <strong>8,000 Token Context Window Safety Guard</strong> to halt and return immediately if context limits approach.
+          </p>
+          <div style="display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:16px;align-items:flex-end;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label style="font-weight:600;display:block;margin-bottom:6px;font-size:0.78rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-secondary);">Ultra-Thinking Mode</label>
+              <select id="select-ultra-thinking-mode" class="form-select" style="width:100%;height:42px;">
+                <option value="disabled">🚫 Disabled (Default: Single LLM Call per draft/judge)</option>
+                <option value="part_a_and_judge">🧠 Part A & Judge Roles (Draft A, Arch Judge, Review Draft A, Review Judge)</option>
+                <option value="part_b_and_judge">🧠 Part B & Judge Roles (Draft B, Arch Judge, Review Draft B, Review Judge)</option>
+                <option value="part_a_and_b">⚡ Part A & Part B (Draft A/B & Review A/B)</option>
+                <option value="part_b_only">🧩 Part B Only (Draft B & Review B)</option>
+                <option value="all_drafts_and_judges">🔥 All Drafts & Judges (Draft A/B, Judges, Fallback Auditor)</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label style="font-weight:600;display:block;margin-bottom:6px;font-size:0.78rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-secondary);">Max Iterations (LLM Calls)</label>
+              <select id="select-ut-max-iters" class="form-select" style="width:100%;height:42px;">
+                <option value="1">1 Call (No Refinement)</option>
+                <option value="2">2 Calls Max</option>
+                <option value="3" selected>3 Calls Max (Standard Ultra-Thinking)</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label style="font-weight:600;display:block;margin-bottom:6px;font-size:0.78rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-secondary);">Token Guard Limit</label>
+              <input type="number" id="input-ut-token-limit" class="form-input" value="8000" min="2000" max="32000" step="500" style="width:100%;height:42px;">
+            </div>
+          </div>
+        </div>
+
         <!-- HuggingFace GGUF Model Downloader Card -->
         <div class="card p-4 mb-4" style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:12px;margin-bottom:20px;padding:16px;">
           <h3 style="margin-top:0;font-size:1.1rem;color:var(--accent-cyan);display:flex;align-items:center;gap:8px;">
@@ -677,6 +712,7 @@
               <div class="input-with-button">
                 <input type="password" id="key-openrouter" class="form-input" placeholder="sk-or-v1-...">
                 <button class="btn btn-secondary btn-test-key" data-provider="openrouter">Test Key</button>
+                <button class="btn btn-danger btn-delete-key" data-provider="openrouter" title="API Key löschen">Löschen</button>
               </div>
             </div>
           </div>
@@ -695,6 +731,7 @@
               <div class="input-with-button">
                 <input type="password" id="key-gemini" class="form-input" placeholder="AIzaSy...">
                 <button class="btn btn-secondary btn-test-key" data-provider="gemini">Test Key</button>
+                <button class="btn btn-danger btn-delete-key" data-provider="gemini" title="API Key löschen">Löschen</button>
               </div>
             </div>
           </div>
@@ -713,6 +750,7 @@
               <div class="input-with-button">
                 <input type="password" id="key-anthropic" class="form-input" placeholder="sk-ant-...">
                 <button class="btn btn-secondary btn-test-key" data-provider="anthropic">Test Key</button>
+                <button class="btn btn-danger btn-delete-key" data-provider="anthropic" title="API Key löschen">Löschen</button>
               </div>
             </div>
           </div>
@@ -731,6 +769,7 @@
               <div class="input-with-button">
                 <input type="password" id="key-openai" class="form-input" placeholder="sk-proj-...">
                 <button class="btn btn-secondary btn-test-key" data-provider="openai">Test Key</button>
+                <button class="btn btn-danger btn-delete-key" data-provider="openai" title="API Key löschen">Löschen</button>
               </div>
             </div>
           </div>
@@ -749,6 +788,7 @@
               <div class="input-with-button">
                 <input type="password" id="key-mistral" class="form-input" placeholder="mistral-...">
                 <button class="btn btn-secondary btn-test-key" data-provider="mistral">Test Key</button>
+                <button class="btn btn-danger btn-delete-key" data-provider="mistral" title="API Key löschen">Löschen</button>
               </div>
             </div>
           </div>
@@ -767,6 +807,7 @@
               <div class="input-with-button">
                 <input type="password" id="key-moonshot" class="form-input" placeholder="sk-...">
                 <button class="btn btn-secondary btn-test-key" data-provider="moonshot">Test Key</button>
+                <button class="btn btn-danger btn-delete-key" data-provider="moonshot" title="API Key löschen">Löschen</button>
               </div>
             </div>
           </div>
@@ -785,11 +826,81 @@
               <div class="input-with-button">
                 <input type="password" id="key-runpod" class="form-input" placeholder="rpd_...">
                 <button class="btn btn-secondary btn-test-key" data-provider="runpod">Test Key</button>
+                <button class="btn btn-danger btn-delete-key" data-provider="runpod" title="API Key löschen">Löschen</button>
               </div>
             </div>
             <div class="form-group" style="margin-top:10px;">
               <label>RUNPOD_BASE_URL (Optional Custom Endpoint / Pod URL)</label>
               <input type="text" id="url-runpod" class="form-input" placeholder="e.g. https://api.runpod.ai/v2/{ENDPOINT_ID}/openai/v1 or https://{POD_ID}-8000.proxy.runpod.net/v1">
+            </div>
+          </div>
+
+          <!-- Nebius AI Studio Card (EU / DSGVO) -->
+          <div class="key-card highlight-card" style="border-left: 4px solid #10b981;">
+            <div class="key-card-header">
+              <div class="key-brand">
+                <h3>🇪🇺 Nebius AI Studio (EU / DSGVO)</h3>
+              </div>
+              <span id="badge-nebius" class="key-status-badge badge-missing">Not Configured</span>
+            </div>
+            <p class="key-desc">High-performance EU inference endpoints & GPU cloud (Netherlands & Finland datacenters, 100% DSGVO compliant).</p>
+            <div class="form-group">
+              <label>NEBIUS_API_KEY</label>
+              <div class="input-with-button">
+                <input type="password" id="key-nebius" class="form-input" placeholder="nebius_...">
+                <button class="btn btn-secondary btn-test-key" data-provider="nebius">Test Key</button>
+                <button class="btn btn-danger btn-delete-key" data-provider="nebius" title="API Key löschen">Löschen</button>
+              </div>
+            </div>
+            <div class="form-group" style="margin-top:10px;">
+              <label>NEBIUS_BASE_URL (Optional Custom Endpoint URL)</label>
+              <input type="text" id="url-nebius" class="form-input" placeholder="Default: https://api.studio.nebius.ai/v1">
+            </div>
+          </div>
+
+          <!-- Scaleway AI Card (EU / DSGVO) -->
+          <div class="key-card highlight-card" style="border-left: 4px solid #10b981;">
+            <div class="key-card-header">
+              <div class="key-brand">
+                <h3>🇪🇺 Scaleway AI (EU / DSGVO)</h3>
+              </div>
+              <span id="badge-scaleway" class="key-status-badge badge-missing">Not Configured</span>
+            </div>
+            <p class="key-desc">European Cloud Provider (Paris/Amsterdam/Warsaw). Generative AI endpoints & GPU instances (100% DSGVO compliant).</p>
+            <div class="form-group">
+              <label>SCALEWAY_API_KEY</label>
+              <div class="input-with-button">
+                <input type="password" id="key-scaleway" class="form-input" placeholder="scw_...">
+                <button class="btn btn-secondary btn-test-key" data-provider="scaleway">Test Key</button>
+                <button class="btn btn-danger btn-delete-key" data-provider="scaleway" title="API Key löschen">Löschen</button>
+              </div>
+            </div>
+            <div class="form-group" style="margin-top:10px;">
+              <label>SCALEWAY_BASE_URL (Optional Custom Endpoint URL)</label>
+              <input type="text" id="url-scaleway" class="form-input" placeholder="Default: https://api.scaleway.com/ai/v1">
+            </div>
+          </div>
+
+          <!-- Genesis Cloud Card (EU / DSGVO) -->
+          <div class="key-card highlight-card" style="border-left: 4px solid #10b981;">
+            <div class="key-card-header">
+              <div class="key-brand">
+                <h3>🇪🇺 Genesis Cloud (EU / DSGVO)</h3>
+              </div>
+              <span id="badge-genesis_cloud" class="key-status-badge badge-missing">Not Configured</span>
+            </div>
+            <p class="key-desc">Green GPU Cloud Provider headquartered in Germany (EU/Iceland datacenters, 100% green energy & DSGVO compliant).</p>
+            <div class="form-group">
+              <label>GENESIS_CLOUD_API_KEY</label>
+              <div class="input-with-button">
+                <input type="password" id="key-genesis_cloud" class="form-input" placeholder="gc_...">
+                <button class="btn btn-secondary btn-test-key" data-provider="genesis_cloud">Test Key</button>
+                <button class="btn btn-danger btn-delete-key" data-provider="genesis_cloud" title="API Key löschen">Löschen</button>
+              </div>
+            </div>
+            <div class="form-group" style="margin-top:10px;">
+              <label>GENESIS_CLOUD_BASE_URL (Custom vLLM / Pod URL)</label>
+              <input type="text" id="url-genesis_cloud" class="form-input" placeholder="e.g. https://your-pod.genesiscloud.com/v1">
             </div>
           </div>
 

@@ -11,9 +11,26 @@ import subprocess
 import json
 import urllib.request
 import urllib.error
+import threading
 from typing import List, Dict, Any, Optional
 
 class LlamaServerRunner:
+    # Class-level GPU Lock shared across all pipeline instances & threads for single local GPU VRAM safety
+    _gpu_lock = threading.Lock()
+    _active_queue_count = 0
+    _queue_count_lock = threading.Lock()
+
+    @classmethod
+    def get_queue_status(cls) -> Dict[str, Any]:
+        with cls._queue_count_lock:
+            waiters = max(0, cls._active_queue_count - 1)
+            is_busy = cls._gpu_lock.locked()
+            return {
+                "gpu_busy": is_busy,
+                "active_local_requests": cls._active_queue_count,
+                "queued_waiters": waiters
+            }
+
     def __init__(self, host: str = "127.0.0.1", port: int = 8080, context_size: int = 8192):
         self.host = host
         self.port = port
@@ -147,7 +164,7 @@ class LlamaServerRunner:
             "-m", gguf_path,
             "-c", str(self.context_size),
             "-ngl", "99",
-            "-fa",
+            "-fa", "auto",
             "--host", self.host,
             "--port", str(self.port)
         ]
@@ -236,26 +253,43 @@ class LlamaServerRunner:
     ) -> str:
         """
         Ensures model is loaded and issues OpenAI-compatible /v1/chat/completions request.
+        Thread-safe: Uses class-level _gpu_lock to queue concurrent local llama.cpp requests.
         """
-        gguf_path = self.ensure_model_running(gguf_path, download_url=download_url)
-        
-        url = f"{self.base_url}/v1/chat/completions"
-        headers = {"Content-Type": "application/json"}
+        filename = os.path.basename(gguf_path)
+        with LlamaServerRunner._queue_count_lock:
+            LlamaServerRunner._active_queue_count += 1
+            current_waiters = LlamaServerRunner._active_queue_count - 1
 
-        full_messages = []
-        if system_prompt:
-            full_messages.append({"role": "system", "content": system_prompt})
-        full_messages.extend(messages)
+        if current_waiters > 0:
+            print(f"[*] [GPU Queue] Local llama.cpp request for '{filename}' placed in queue (Position #{current_waiters}). Waiting for GPU lock...")
 
-        payload = {
-            "messages": full_messages,
-            "temperature": temperature,
-            "max_tokens": max_tokens
-        }
+        try:
+            with LlamaServerRunner._gpu_lock:
+                if current_waiters > 0:
+                    print(f"[*] [GPU Lock Acquired] Processing local llama.cpp completion for '{filename}'...")
+                
+                gguf_path = self.ensure_model_running(gguf_path, download_url=download_url)
+                
+                url = f"{self.base_url}/v1/chat/completions"
+                headers = {"Content-Type": "application/json"}
 
-        data_bytes = json.dumps(payload).encode("utf-8")
-        req = urllib.request.Request(url, data=data_bytes, headers=headers, method="POST")
+                full_messages = []
+                if system_prompt:
+                    full_messages.append({"role": "system", "content": system_prompt})
+                full_messages.extend(messages)
 
-        with urllib.request.urlopen(req, timeout=180) as resp:
-            resp_data = json.loads(resp.read().decode("utf-8"))
-            return resp_data["choices"][0]["message"]["content"]
+                payload = {
+                    "messages": full_messages,
+                    "temperature": temperature,
+                    "max_tokens": max_tokens
+                }
+
+                data_bytes = json.dumps(payload).encode("utf-8")
+                req = urllib.request.Request(url, data=data_bytes, headers=headers, method="POST")
+
+                with urllib.request.urlopen(req, timeout=180) as resp:
+                    resp_data = json.loads(resp.read().decode("utf-8"))
+                    return resp_data["choices"][0]["message"]["content"]
+        finally:
+            with LlamaServerRunner._queue_count_lock:
+                LlamaServerRunner._active_queue_count -= 1

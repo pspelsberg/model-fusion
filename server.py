@@ -23,7 +23,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from harness.config import get_or_create_config, load_config, save_config, PIPELINE_ROLES
 from harness.archetypes import CRITERIA_MAP, ARCHETYPE_RULES, classify_archetype, build_predictive_review_gate
-from harness.crypto_vault import load_encrypted_secrets, save_encrypted_secrets
+from harness.crypto_vault import load_encrypted_secrets, save_encrypted_secrets, delete_encrypted_secret
+from harness.llama_runner import LlamaServerRunner
 
 ACTIVE_TASK_PATH = "docs/active_task.md"
 SLICES_DIR = "docs/slices"
@@ -34,19 +35,21 @@ SERVER_CSRF_TOKEN = secrets.token_hex(32)
 
 import ipaddress
 
-def is_safe_url(url: str) -> bool:
-    """Validates that a target URL uses HTTP/HTTPS and does not target internal non-routable IPs or cloud metadata endpoints."""
-    if not url:
-        return False
+def is_local_ip(ip_str: str) -> bool:
     try:
-        parsed = urlparse(url)
-        if parsed.scheme not in ("http", "https"):
-            return False
-        hostname = parsed.hostname
-        if not hostname:
-            return False
-        # Resolve all IP address families (IPv4 & IPv6)
-        addr_info = socket.getaddrinfo(hostname, None)
+        ip = ipaddress.ip_address(ip_str)
+        return ip.is_loopback or ip.is_private or ip.is_link_local
+    except ValueError:
+        return False
+
+def is_safe_origin_host(origin_or_host: str) -> bool:
+    if not origin_or_host:
+        return False
+    clean = origin_or_host.split("//")[-1].split("/")[0].split(":")[0]
+    if clean in ["localhost", "127.0.0.1", "0.0.0.0"]:
+        return True
+    try:
+        addr_info = socket.getaddrinfo(clean, None)
         for family, _, _, _, sockaddr in addr_info:
             ip_obj = ipaddress.ip_address(sockaddr[0])
             if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_unspecified:
@@ -58,7 +61,11 @@ def is_safe_url(url: str) -> bool:
 # Load encrypted secrets into process environment at startup
 load_encrypted_secrets()
 
-# In-memory execution state for live harness output
+# Multi-Job & Concurrent Harness State Management
+JOBS_LOCK = threading.Lock()
+ACTIVE_JOBS = {}
+
+# In-memory execution state for live harness output (Legacy single-slice compatibility + aggregated stream)
 HARNESS_STATE = {
     "is_running": False,
     "current_slice": None,
@@ -261,6 +268,29 @@ def get_available_models() -> dict:
     return {
         "model_presets": [
             {
+                "group": "OpenRouter (Thinking & Cloud Models)",
+                "models": [
+                    "thinkingmachines/inkling",
+                    "google/gemini-3.6-flash-thinking",
+                    "google/gemini-3.5-flash-lite-thinking",
+                    "openai/gpt-5.6-luna-thinking",
+                    "openai/gpt-5.6-terra-thinking",
+                    "openai/gpt-5.6-sol-thinking",
+                    "anthropic/claude-5-sonnet-thinking",
+                    "anthropic/claude-4.8-opus-thinking",
+                    "anthropic/claude-4.5-haiku-thinking",
+                    "anthropic/claude-5-fable-thinking",
+                    "mistralai/mistral-4-small-thinking",
+                    "mistralai/devstral-2-thinking",
+                    "mistralai/codestral-thinking",
+                    "moonshotai/kimi-k3-thinking",
+                    "zhipuai/glm-5.2-thinking",
+                    "laguna/laguna-xs-2.1-thinking",
+                    "laguna/laguna-s-2.1-thinking",
+                    "deepseek/deepseek-r1"
+                ]
+            },
+            {
                 "group": "Perplexity Live Web Research (OpenRouter)",
                 "models": [
                     "perplexity/sonar-deep-research",
@@ -317,6 +347,32 @@ def get_available_models() -> dict:
                     "runpod/vllm-qwen2.5-coder-32b",
                     "runpod/vllm-llama-3.3-70b",
                     "runpod/custom-endpoint"
+                ]
+            },
+            {
+                "group": "Nebius AI Studio (EU / DSGVO - NL/FI)",
+                "models": [
+                    "nebius/deepseek-r1",
+                    "nebius/qwen2.5-coder-32b-instruct",
+                    "nebius/llama-3.3-70b-instruct",
+                    "nebius/custom-endpoint"
+                ]
+            },
+            {
+                "group": "Scaleway Generative AI (EU / DSGVO - FR/NL)",
+                "models": [
+                    "scaleway/deepseek-r1",
+                    "scaleway/qwen2.5-coder-32b-instruct",
+                    "scaleway/llama-3.3-70b-instruct",
+                    "scaleway/custom-endpoint"
+                ]
+            },
+            {
+                "group": "Genesis Cloud GPU (EU / DSGVO - DE/IS)",
+                "models": [
+                    "genesis/vllm-deepseek-r1",
+                    "genesis/vllm-qwen2.5-coder-32b",
+                    "genesis/custom-endpoint"
                 ]
             },
             {
@@ -482,16 +538,35 @@ def add_new_slice(slice_name: str, description: str):
         f.write(f"\n- [ ] {slice_name} - {description}")
     return True
 
-def run_harness_background(slice_name=None):
+def run_harness_background(slice_name=None, job_id=None):
     global HARNESS_STATE
-    if slice_name and not validate_slice_name(slice_name):
-        HARNESS_STATE["logs"].append("[SECURITY ERROR] Rejected invalid slice name.")
-        return
+    if not job_id:
+        job_id = f"job_{int(time.time()*1000)}"
 
-    HARNESS_STATE["is_running"] = True
-    HARNESS_STATE["current_slice"] = slice_name or "ALL"
-    HARNESS_STATE["logs"] = [f"[SYSTEM] Starting Model Fusion Harness for slice: {slice_name or 'ALL'}..."]
-    HARNESS_STATE["last_status"] = "running"
+    job_info = {
+        "job_id": job_id,
+        "slice_name": slice_name or "ALL",
+        "status": "running",
+        "logs": [f"[SYSTEM] Starting Model Fusion Harness for slice: {slice_name or 'ALL'} (Job ID: {job_id})..."],
+        "started_at": time.time(),
+        "is_running": True
+    }
+
+    with JOBS_LOCK:
+        ACTIVE_JOBS[job_id] = job_info
+        HARNESS_STATE["is_running"] = True
+        HARNESS_STATE["current_slice"] = slice_name or "ALL"
+        HARNESS_STATE["last_status"] = "running"
+        HARNESS_STATE["logs"].append(f"[SYSTEM] Launched parallel Job '{job_id}' for slice: {slice_name or 'ALL'}")
+
+    if slice_name and not validate_slice_name(slice_name):
+        log_line = "[SECURITY ERROR] Rejected invalid slice name."
+        job_info["logs"].append(log_line)
+        job_info["status"] = "error"
+        job_info["is_running"] = False
+        with JOBS_LOCK:
+            HARNESS_STATE["logs"].append(f"[{job_id}] {log_line}")
+        return
 
     cmd = [sys.executable, "master_harness.py"]
     if slice_name:
@@ -510,24 +585,35 @@ def run_harness_background(slice_name=None):
         
         for line in iter(proc.stdout.readline, ''):
             if line:
-                HARNESS_STATE["logs"].append(line.rstrip())
-                if len(HARNESS_STATE["logs"]) > 500:
-                    HARNESS_STATE["logs"].pop(0)
+                cleaned_line = line.rstrip()
+                job_info["logs"].append(cleaned_line)
+                if len(job_info["logs"]) > 500:
+                    job_info["logs"].pop(0)
+
+                with JOBS_LOCK:
+                    HARNESS_STATE["logs"].append(f"[{job_id}] {cleaned_line}")
+                    if len(HARNESS_STATE["logs"]) > 500:
+                        HARNESS_STATE["logs"].pop(0)
 
         proc.stdout.close()
         return_code = proc.wait()
         
         if return_code == 0:
-            HARNESS_STATE["logs"].append("[SUCCESS] Model Fusion Harness completed successfully.")
-            HARNESS_STATE["last_status"] = "success"
+            job_info["logs"].append("[SUCCESS] Model Fusion Harness completed successfully.")
+            job_info["status"] = "success"
         else:
-            HARNESS_STATE["logs"].append(f"[ERROR] Model Fusion Harness exited with code {return_code}.")
-            HARNESS_STATE["last_status"] = "failed"
+            job_info["logs"].append(f"[ERROR] Model Fusion Harness exited with code {return_code}.")
+            job_info["status"] = "failed"
     except Exception as e:
-        HARNESS_STATE["logs"].append(f"[EXCEPTION] Harness execution failed: {str(e)}")
-        HARNESS_STATE["last_status"] = "error"
+        job_info["logs"].append(f"[EXCEPTION] Harness execution failed: {str(e)}")
+        job_info["status"] = "error"
     finally:
-        HARNESS_STATE["is_running"] = False
+        job_info["is_running"] = False
+        with JOBS_LOCK:
+            any_running = any(j["is_running"] for j in ACTIVE_JOBS.values())
+            HARNESS_STATE["is_running"] = any_running
+            if not any_running:
+                HARNESS_STATE["last_status"] = job_info["status"]
 
 class ModelFusionAPIHandler(SimpleHTTPRequestHandler):
     """Extends SimpleHTTPRequestHandler to add JSON REST APIs and serve web frontend static files."""
@@ -713,7 +799,30 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
                 return
 
             elif path == "/api/logs":
-                self._send_json(HARNESS_STATE)
+                resp_data = dict(HARNESS_STATE)
+                resp_data["gpu_queue"] = LlamaServerRunner.get_queue_status()
+                with JOBS_LOCK:
+                    resp_data["jobs"] = [
+                        {
+                            "job_id": j["job_id"],
+                            "slice_name": j["slice_name"],
+                            "status": j["status"],
+                            "started_at": j["started_at"],
+                            "is_running": j["is_running"],
+                            "recent_logs": j["logs"][-20:]
+                        }
+                        for j in ACTIVE_JOBS.values()
+                    ]
+                self._send_json(resp_data)
+                return
+
+            elif path == "/api/jobs":
+                with JOBS_LOCK:
+                    jobs_list = list(ACTIVE_JOBS.values())
+                self._send_json({
+                    "gpu_queue": LlamaServerRunner.get_queue_status(),
+                    "jobs": jobs_list
+                })
                 return
 
             elif path == "/api/models":
@@ -841,6 +950,27 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
             self._send_json({"success": True, "message": "API Keys encrypted with AES-256-CTR and saved securely."})
             return
 
+        elif path == "/api/keys/delete":
+            provider = body.get("provider", "").strip().lower()
+            key_name = body.get("key", "").strip()
+
+            if provider and not key_name:
+                key_name = f"{provider.upper()}_API_KEY"
+
+            if not key_name:
+                self._send_error("Missing 'key' or 'provider' parameter to delete.")
+                return
+
+            delete_encrypted_secret(key_name)
+            if provider:
+                delete_encrypted_secret(f"{provider.upper()}_BASE_URL")
+            elif key_name.endswith("_API_KEY"):
+                base_prov = key_name.replace("_API_KEY", "")
+                delete_encrypted_secret(f"{base_prov}_BASE_URL")
+
+            self._send_json({"success": True, "message": f"API Key '{key_name}' gelöscht.", "deleted_key": key_name})
+            return
+
         elif path == "/api/test_key":
             provider = body.get("provider", "").lower()
             key_val = body.get("key", "").strip()
@@ -899,6 +1029,40 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
                         if res.status in [200, 204]:
                             self._send_json({"valid": True, "provider": provider, "message": "RunPod API Key / Endpoint is VALID."})
                             return
+                elif provider in ["nebius", "nebius_ai"]:
+                    nebius_url = os.environ.get("NEBIUS_BASE_URL", "").strip() or "https://api.studio.nebius.ai/v1/models"
+                    if not nebius_url.endswith("/models") and not nebius_url.endswith("/chat/completions"):
+                        nebius_url = f"{nebius_url.rstrip('/')}/models"
+                    if not is_safe_url(nebius_url):
+                        self._send_error("Forbidden: Target Nebius URL failed SSRF safety checks.", 400)
+                        return
+                    req = urllib.request.Request(nebius_url, headers={"Authorization": f"Bearer {key_val}"})
+                    with urllib.request.urlopen(req, timeout=5) as res:
+                        if res.status in [200, 204]:
+                            self._send_json({"valid": True, "provider": provider, "message": "Nebius AI (EU/DSGVO) API Key / Endpoint is VALID."})
+                            return
+                elif provider in ["scaleway", "scaleway_ai"]:
+                    scaleway_url = os.environ.get("SCALEWAY_BASE_URL", "").strip() or "https://api.scaleway.com/ai/v1/models"
+                    if not scaleway_url.endswith("/models") and not scaleway_url.endswith("/chat/completions"):
+                        scaleway_url = f"{scaleway_url.rstrip('/')}/models"
+                    if not is_safe_url(scaleway_url):
+                        self._send_error("Forbidden: Target Scaleway URL failed SSRF safety checks.", 400)
+                        return
+                    req = urllib.request.Request(scaleway_url, headers={"Authorization": f"Bearer {key_val}", "X-Auth-Token": key_val})
+                    with urllib.request.urlopen(req, timeout=5) as res:
+                        if res.status in [200, 204]:
+                            self._send_json({"valid": True, "provider": provider, "message": "Scaleway AI (EU/DSGVO) API Key / Endpoint is VALID."})
+                            return
+                elif provider in ["genesis", "genesis_cloud"]:
+                    genesis_url = os.environ.get("GENESIS_CLOUD_BASE_URL", "").strip() or "https://api.genesiscloud.com/v1/gpus"
+                    if not is_safe_url(genesis_url):
+                        self._send_error("Forbidden: Target Genesis Cloud URL failed SSRF safety checks.", 400)
+                        return
+                    req = urllib.request.Request(genesis_url, headers={"X-Auth-Token": key_val, "Authorization": f"Bearer {key_val}"})
+                    with urllib.request.urlopen(req, timeout=5) as res:
+                        if res.status in [200, 204]:
+                            self._send_json({"valid": True, "provider": provider, "message": "Genesis Cloud (EU/DSGVO) API Key / Endpoint is VALID."})
+                            return
                 
                 self._send_json({"valid": True, "provider": provider, "message": f"{provider.capitalize()} key format verified."})
             except Exception as err:
@@ -906,16 +1070,19 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
             return
 
         elif path == "/api/run":
-            if HARNESS_STATE["is_running"]:
-                self._send_error("Harness is already running!")
-                return
             slice_name = body.get("slice")
             if slice_name and not validate_slice_name(slice_name):
                 self._send_error("Invalid slice name format!")
                 return
-            t = threading.Thread(target=run_harness_background, args=(slice_name,), daemon=True)
+            
+            job_id = f"job_{int(time.time() * 1000)}"
+            t = threading.Thread(target=run_harness_background, args=(slice_name, job_id), daemon=True)
             t.start()
-            self._send_json({"success": True, "message": f"Launched slice '{slice_name or 'ALL'}'"})
+            self._send_json({
+                "success": True,
+                "job_id": job_id,
+                "message": f"Launched slice '{slice_name or 'ALL'}' as parallel Job '{job_id}'"
+            })
             return
 
         elif path == "/api/grill_me":
@@ -1020,6 +1187,50 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
                 "message": "Successfully appended threat intelligence updates to review-contract.md and LanceDB.",
                 "append_snippet": append_snippet
             })
+            return
+
+        self._send_error("API Endpoint Not Found", 404)
+
+    def do_DELETE(self):
+        client_ip = self.client_address[0] if hasattr(self, 'client_address') and self.client_address else "127.0.0.1"
+        if is_rate_limited(client_ip):
+            self._send_error("Too Many Requests: Rate limit exceeded. Please wait.", 429)
+            return
+
+        if not self._verify_origin_and_csrf():
+            self._send_error("Forbidden: Invalid Origin, Referer, or CSRF Token", 403)
+            return
+
+        parsed = urlparse(self.path)
+        path = parsed.path
+        query = parse_qs(parsed.query)
+
+        if path == "/api/keys":
+            content_length = int(self.headers.get("Content-Length", 0))
+            post_data = self.rfile.read(content_length).decode("utf-8") if content_length > 0 else "{}"
+            try:
+                body = json.loads(post_data)
+            except Exception:
+                body = {}
+
+            provider = body.get("provider") or (query.get("provider", [""])[0])
+            key_name = body.get("key") or (query.get("key", [""])[0])
+
+            if provider and not key_name:
+                key_name = f"{provider.upper()}_API_KEY"
+
+            if not key_name:
+                self._send_error("Missing 'key' or 'provider' parameter to delete.")
+                return
+
+            delete_encrypted_secret(key_name)
+            if provider:
+                delete_encrypted_secret(f"{provider.upper()}_BASE_URL")
+            elif key_name.endswith("_API_KEY"):
+                base_prov = key_name.replace("_API_KEY", "")
+                delete_encrypted_secret(f"{base_prov}_BASE_URL")
+
+            self._send_json({"success": True, "message": f"API Key '{key_name}' gelöscht.", "deleted_key": key_name})
             return
 
         self._send_error("API Endpoint Not Found", 404)

@@ -46,6 +46,8 @@ class CloudAPIRouter:
             return self._call_openrouter(api_key, model_id, messages, system_prompt, temperature, max_tokens)
         elif provider_route == "runpod" or provider_name == "runpod":
             return self._call_runpod(api_key, model_id, messages, system_prompt, temperature, max_tokens)
+        elif provider_route in ["genesis_cloud", "genesis", "nebius", "scaleway"] or provider_name in ["genesis_cloud", "genesis", "nebius", "scaleway"]:
+            return self._call_eu_provider(provider_name or provider_route, api_key, model_id, messages, system_prompt, temperature, max_tokens)
         elif provider_route == "native":
             m_lower = model_id.lower()
             if "gemini" in m_lower or provider_name == "gemini":
@@ -95,6 +97,32 @@ class CloudAPIRouter:
                 url = "https://api.runpod.ai/v1/chat/completions"
 
         return self._call_openai_compatible(url, api_key, model_id, messages, system_prompt, temperature, max_tokens)
+
+    def _call_eu_provider(
+        self, provider_name: str, api_key: str, model_id: str, messages: List[Dict[str, str]],
+        system_prompt: Optional[str], temperature: float, max_tokens: int
+    ) -> str:
+        p_clean = provider_name.lower()
+        if p_clean in ["nebius", "nebius_ai"]:
+            base_url = os.environ.get("NEBIUS_BASE_URL", "").strip() or "https://api.studio.nebius.ai/v1"
+            clean_model = model_id.replace("nebius/", "")
+        elif p_clean in ["scaleway", "scaleway_ai"]:
+            base_url = os.environ.get("SCALEWAY_BASE_URL", "").strip() or "https://api.scaleway.com/ai/v1"
+            clean_model = model_id.replace("scaleway/", "")
+        elif p_clean in ["genesis", "genesis_cloud"]:
+            base_url = os.environ.get("GENESIS_CLOUD_BASE_URL", "").strip() or "https://api.genesiscloud.com/v1"
+            clean_model = model_id.replace("genesis/", "").replace("genesis_cloud/", "")
+        else:
+            base_url = "https://api.openai.com/v1"
+            clean_model = model_id
+
+        base_url = base_url.rstrip("/")
+        if base_url.endswith("/chat/completions"):
+            url = base_url
+        else:
+            url = f"{base_url}/chat/completions"
+
+        return self._call_openai_compatible(url, api_key, clean_model, messages, system_prompt, temperature, max_tokens)
 
     def _call_openrouter(
         self, api_key: str, model_id: str, messages: List[Dict[str, str]],

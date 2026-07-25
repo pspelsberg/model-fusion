@@ -26,9 +26,9 @@ class MasterPipeline:
         self.llama_runner = LlamaServerRunner()
         self.memory = AntiTimelineMemory()
 
-    def dispatch_model(self, role_id: str, messages: List[Dict[str, str]], system_prompt: Optional[str] = None) -> str:
+    def _raw_dispatch_model(self, role_id: str, messages: List[Dict[str, str]], system_prompt: Optional[str] = None) -> str:
         """
-        Dispatches prompt to configured model (Cloud API or Local LlamaServer) for a given role.
+        Executes single completion dispatch to configured model (Cloud API or Local LlamaServer).
         Appends target language directive (EN/DE) based on harness config.
         """
         role_setting = self.roles_cfg.get(role_id)
@@ -95,6 +95,145 @@ class MasterPipeline:
             )
         else:
             raise ValueError(f"Unknown execution type '{exec_type}' for role '{role_id}'")
+
+    def _estimate_context_tokens(self, messages: List[Dict[str, str]], system_prompt: Optional[str] = None) -> int:
+        """Estimates total token usage for system prompt + message contents."""
+        total_chars = len(system_prompt or "")
+        for msg in messages:
+            total_chars += len(msg.get("role", "")) + len(msg.get("content", ""))
+        return max(1, int(total_chars / 3.5))
+
+    def _dispatch_ultra_thinking(
+        self,
+        role_id: str,
+        messages: List[Dict[str, str]],
+        system_prompt: Optional[str] = None,
+        max_iterations: int = 3,
+        token_limit: int = 8000
+    ) -> str:
+        """
+        Executes Ultra-Thinking Loop for Part A / A/B Review & Judge roles:
+        1. Makes LLM Call (Iteration 1).
+        2. Inspects response, evaluates from alternative perspective (what's missing, security edge cases, potential improvements).
+        3. Re-prompts the LLM with accumulated history up to max_iterations (max 3).
+        4. Strict context window safety guard (8,000 tokens limit). If token limit is approached/exceeded,
+           halts early and outputs response immediately after call #1 or #2 so agent can proceed.
+        """
+        print(f"  [🧠 ULTRA-THINKING ACTIVE for '{role_id}'] Max Iterations: {max_iterations}, Token Guard Limit: {token_limit} tokens")
+
+        history = [dict(m) for m in messages]
+        current_response = ""
+
+        critique_perspectives = [
+            (
+                "CRITICAL REFLECTION & ALTERNATIVE PERSPECTIVE (Ultra-Thinking Iteration 2):\n"
+                "Review your initial response above critically from a completely alternative perspective:\n"
+                "1. What subtle assumptions, unhandled edge cases, race conditions, or missing error paths exist?\n"
+                "2. What could be designed better, simplified, or hardened against security vulnerabilities?\n"
+                "3. What key architectural or contract requirements were underemphasized?\n"
+                "Provide a refined, enhanced, and complete updated response incorporating these critical improvements."
+            ),
+            (
+                "FINAL DEEP REFINEMENT & DEFENSIVE HARDENING (Ultra-Thinking Iteration 3):\n"
+                "Evaluate your updated response once more:\n"
+                "1. Ensure zero ambiguity, strict defensive practices, and complete adherence to specifications.\n"
+                "2. Confirm all boundary conditions and edge cases are explicitly handled.\n"
+                "Provide your final, polished, production-grade output now."
+            )
+        ]
+
+        for iter_idx in range(1, max_iterations + 1):
+            req_tokens = self._estimate_context_tokens(history, system_prompt)
+            print(f"    -> [Ultra-Thinking Call #{iter_idx}/{max_iterations}] Current Input Context: ~{req_tokens}/{token_limit} tokens")
+
+            if iter_idx > 1 and req_tokens >= int(token_limit * 0.85):
+                print(f"    [⚠️ ULTRA-THINKING CONTEXT GUARD TRIGGERED]: Input context (~{req_tokens} tokens) close to limit ({token_limit}). Outputting response after call #{iter_idx-1}.")
+                return current_response
+
+            try:
+                current_response = self._raw_dispatch_model(role_id, history, system_prompt)
+            except Exception as e:
+                print(f"    [!] Ultra-Thinking call #{iter_idx} error: {e}")
+                if current_response:
+                    return current_response
+                raise e
+
+            resp_tokens = self._estimate_context_tokens([{"role": "assistant", "content": current_response}])
+            total_tokens = req_tokens + resp_tokens
+
+            print(f"    -> [Call #{iter_idx} Output Received] Length: {len(current_response)} chars (~{resp_tokens} tokens). Total context: ~{total_tokens}/{token_limit} tokens")
+
+            if total_tokens >= token_limit:
+                print(f"    [⚠️ ULTRA-THINKING CONTEXT GUARD TRIGGERED]: Total accumulated context (~{total_tokens} tokens) reached limit ({token_limit}). Outputting response early after call #{iter_idx}.")
+                return current_response
+
+            if iter_idx == max_iterations:
+                print(f"    [OK] Ultra-Thinking completed all {max_iterations} iterations successfully.")
+                return current_response
+
+            critique_prompt = critique_perspectives[iter_idx - 1]
+            next_input_tokens = total_tokens + self._estimate_context_tokens([{"role": "user", "content": critique_prompt}])
+
+            if next_input_tokens >= int(token_limit * 0.85):
+                print(f"    [⚠️ ULTRA-THINKING CONTEXT GUARD TRIGGERED]: Next iteration prompt (~{next_input_tokens} tokens) would breach token safety limit ({token_limit}). Outputting response after call #{iter_idx}.")
+                return current_response
+
+            history.append({"role": "assistant", "content": current_response})
+            history.append({"role": "user", "content": critique_prompt})
+
+        return current_response
+
+    def dispatch_model(self, role_id: str, messages: List[Dict[str, str]], system_prompt: Optional[str] = None) -> str:
+        """
+        Dispatches prompt for a given role, applying Ultra-Thinking self-refinement if enabled.
+        """
+        role_setting = self.roles_cfg.get(role_id, {})
+        ut_cfg = self.config.get("ultra_thinking", {})
+
+        role_ut_override = role_setting.get("ultra_thinking", None)
+
+        if isinstance(ut_cfg, bool):
+            ut_enabled = ut_cfg
+            ut_mode = "part_a_and_judge"
+            max_iters = 3
+            token_limit = 8000
+        elif isinstance(ut_cfg, dict):
+            ut_enabled = ut_cfg.get("enabled", False) or self.config.get("ultra_thinking_enabled", False)
+            ut_mode = ut_cfg.get("mode", "part_a_and_judge")
+            max_iters = int(ut_cfg.get("max_iterations", 3))
+            token_limit = int(ut_cfg.get("token_limit", 8000))
+        else:
+            ut_enabled = False
+            ut_mode = "part_a_and_judge"
+            max_iters = 3
+            token_limit = 8000
+
+        if ut_mode == "part_a_only":
+            target_roles = {"arch_draft_a", "review_draft_a"}
+        elif ut_mode == "part_b_only":
+            target_roles = {"arch_draft_b", "review_draft_b"}
+        elif ut_mode == "part_a_and_b":
+            target_roles = {"arch_draft_a", "arch_draft_b", "review_draft_a", "review_draft_b"}
+        elif ut_mode == "part_b_and_judge":
+            target_roles = {"arch_draft_b", "review_draft_b", "arch_judge", "review_judge"}
+        elif ut_mode == "all_drafts_and_judges":
+            target_roles = {"arch_draft_a", "arch_draft_b", "arch_judge", "review_draft_a", "review_draft_b", "review_judge", "fallback_auditor"}
+        else:
+            # Default "part_a_and_judge"
+            target_roles = {"arch_draft_a", "arch_judge", "review_draft_a", "review_judge"}
+
+        should_run_ut = False
+        if role_ut_override is True:
+            should_run_ut = True
+        elif role_ut_override is False:
+            should_run_ut = False
+        elif ut_enabled and role_id in target_roles:
+            should_run_ut = True
+
+        if should_run_ut:
+            return self._dispatch_ultra_thinking(role_id, messages, system_prompt, max_iterations=max_iters, token_limit=token_limit)
+
+        return self._raw_dispatch_model(role_id, messages, system_prompt)
 
     def run_slice_pipeline(self, slice_name: str, slice_index: int, description: str) -> bool:
         """

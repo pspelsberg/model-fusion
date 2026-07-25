@@ -20,6 +20,7 @@ const state = {
 // Model Presets Library
 let MODEL_PRESETS = [
   { group: "OpenRouter (Thinking & Cloud Models)", models: [
+    "thinkingmachines/inkling",
     "google/gemini-3.6-flash-thinking",
     "google/gemini-3.5-flash-lite-thinking",
     "openai/gpt-5.6-luna-thinking",
@@ -391,22 +392,37 @@ function startLogPolling() {
       if (!res.ok) return;
       const data = await res.json();
       state.harnessState = data;
-      renderLogs(data.logs || []);
+      renderLogs(data);
     } catch (err) {
       // Silent error during poll
     }
   }, 1500);
 }
 
-function renderLogs(logs) {
+function renderLogs(data) {
   const term = document.getElementById("terminal-output");
   if (!term) return;
   
+  const logs = data.logs || [];
   if (logs.length === 0) return;
-  term.innerHTML = logs.map(l => {
+
+  let queueHeader = "";
+  if (data.gpu_queue) {
+    const q = data.gpu_queue;
+    const activeJobs = (data.jobs || []).filter(j => j.is_running).length;
+    if (activeJobs > 0 || q.gpu_busy) {
+      queueHeader = `<div class="log-line system" style="color: #60a5fa; font-weight: bold; border-bottom: 1px dashed rgba(255,255,255,0.1); padding-bottom: 4px; margin-bottom: 8px;">` +
+        `⚡ Parallel Jobs Active: ${activeJobs} | Cloud APIs: Parallel | llama.cpp GPU Queue: ${q.gpu_busy ? '🔒 BUSY' : '🟢 IDLE'} (${q.queued_waiters} waiting)` +
+        `</div>`;
+    }
+  }
+
+  term.innerHTML = queueHeader + logs.map(l => {
     let cls = "log-line";
     if (l.includes("[SYSTEM]")) cls += " system";
     if (l.includes("[ERROR]") || l.includes("[EXCEPTION]")) cls += " error";
+    if (l.includes("[GPU Queue]")) cls += " warning";
+    if (l.includes("[GPU Lock Acquired]")) cls += " success";
     return `<div class="${cls}">${escapeHtml(l)}</div>`;
   }).join('');
 
@@ -646,6 +662,9 @@ function renderHardwareTab() {
             <label>Provider Route</label>
             <select class="form-select role-provider-route" data-role="${roleId}">
               <option value="openrouter" ${route === 'openrouter' ? 'selected' : ''}>OpenRouter API</option>
+              <option value="nebius" ${route === 'nebius' ? 'selected' : ''}>🇪🇺 Nebius AI Studio (EU/DSGVO)</option>
+              <option value="scaleway" ${route === 'scaleway' ? 'selected' : ''}>🇪🇺 Scaleway AI (EU/DSGVO)</option>
+              <option value="genesis_cloud" ${route === 'genesis_cloud' ? 'selected' : ''}>🇪🇺 Genesis Cloud GPU (EU/DSGVO)</option>
               <option value="runpod" ${route === 'runpod' ? 'selected' : ''}>RunPod Hosted API</option>
               <option value="native" ${route === 'native' ? 'selected' : ''}>Native Provider API</option>
               <option value="llama_server" ${route === 'llama_server' ? 'selected' : ''}>Local Llama Server</option>
@@ -669,6 +688,16 @@ function renderHardwareTab() {
           <label>Model ID / GGUF Path</label>
           <input type="text" class="form-input role-model-input" value="${escapeHtml(r.model_id || '')}" placeholder="Model ID string or GGUF path">
         </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;padding-top:8px;border-top:1px solid var(--border-subtle);">
+          <label style="cursor:pointer;display:flex;align-items:center;gap:6px;margin:0;font-size:0.8rem;color:var(--accent-purple, #a855f7);font-weight:600;">
+            <input type="checkbox" class="role-ut-checkbox" data-role="${roleId}" ${r.ultra_thinking === true ? 'checked' : ''}>
+            🧠 Ultra-Thinking Mode
+          </label>
+          <span style="font-size:0.75rem;color:var(--text-muted);">
+            ${r.ultra_thinking === true ? 'Explicitly Enabled' : 'Auto (Global Mode)'}
+          </span>
+        </div>
       </div>
     `;
   }).join('');
@@ -676,6 +705,26 @@ function renderHardwareTab() {
   const vramSelect = document.getElementById("select-vram-optimization");
   if (vramSelect) {
     vramSelect.value = state.config.vram_swap_optimization || "disabled";
+  }
+
+  // Populate Ultra-Thinking settings
+  const utModeSelect = document.getElementById("select-ultra-thinking-mode");
+  const utMaxItersSelect = document.getElementById("select-ut-max-iters");
+  const utTokenLimitInput = document.getElementById("input-ut-token-limit");
+  const utCfg = state.config.ultra_thinking || {};
+
+  if (utModeSelect) {
+    if (typeof utCfg === "boolean") {
+      utModeSelect.value = utCfg ? "part_a_and_judge" : "disabled";
+    } else {
+      utModeSelect.value = utCfg.mode || (utCfg.enabled ? "part_a_and_judge" : "disabled");
+    }
+  }
+  if (utMaxItersSelect) {
+    utMaxItersSelect.value = (utCfg.max_iterations || 3).toString();
+  }
+  if (utTokenLimitInput) {
+    utTokenLimitInput.value = (utCfg.token_limit || 8000).toString();
   }
 
   document.querySelectorAll(".role-info-btn").forEach(btn => {
@@ -715,6 +764,8 @@ async function saveHardwareConfig() {
     const execType = card.querySelector(".role-exec-type").value;
     const route = card.querySelector(".role-provider-route").value;
     const modelInput = card.querySelector(".role-model-input").value.trim();
+    const utCheck = card.querySelector(".role-ut-checkbox");
+    const roleUT = utCheck ? (utCheck.checked ? true : undefined) : undefined;
 
     let providerName = "gemini";
     let apiKeyEnv = "GEMINI_API_KEY";
@@ -722,6 +773,15 @@ async function saveHardwareConfig() {
     if (route === "openrouter") {
       providerName = "openrouter";
       apiKeyEnv = "OPENROUTER_API_KEY";
+    } else if (route === "nebius") {
+      providerName = "nebius";
+      apiKeyEnv = "NEBIUS_API_KEY";
+    } else if (route === "scaleway") {
+      providerName = "scaleway";
+      apiKeyEnv = "SCALEWAY_API_KEY";
+    } else if (route === "genesis_cloud") {
+      providerName = "genesis_cloud";
+      apiKeyEnv = "GENESIS_CLOUD_API_KEY";
     } else if (route === "runpod") {
       providerName = "runpod";
       apiKeyEnv = "RUNPOD_API_KEY";
@@ -742,13 +802,25 @@ async function saveHardwareConfig() {
       provider_name: providerName,
       model_id: modelInput,
       api_key_env: apiKeyEnv,
-      gguf_path: execType === "local" ? (modelInput.includes("/") ? modelInput : `./models/${modelInput}`) : ""
+      gguf_path: execType === "local" ? (modelInput.includes("/") ? modelInput : `./models/${modelInput}`) : "",
+      ...(roleUT !== undefined ? { ultra_thinking: roleUT } : {})
     };
   });
 
   state.config.roles = newRoles;
   state.config.vram_swap_optimization = document.getElementById("select-vram-optimization")?.value || "disabled";
   state.config.language = document.getElementById("select-global-lang")?.value || "en";
+
+  const utMode = document.getElementById("select-ultra-thinking-mode")?.value || "disabled";
+  const utMaxIters = parseInt(document.getElementById("select-ut-max-iters")?.value || "3", 10);
+  const utTokenLimit = parseInt(document.getElementById("input-ut-token-limit")?.value || "8000", 10);
+
+  state.config.ultra_thinking = {
+    enabled: utMode !== "disabled",
+    mode: utMode,
+    max_iterations: utMaxIters,
+    token_limit: utTokenLimit
+  };
 
   try {
     const res = await postApi("/api/config", { config: state.config });
@@ -1056,7 +1128,7 @@ async function renderApiKeysTab() {
     const data = await res.json();
     const keys = data.keys || {};
 
-    const providers = ["openrouter", "gemini", "anthropic", "openai", "mistral", "moonshot", "runpod"];
+    const providers = ["openrouter", "gemini", "anthropic", "openai", "mistral", "moonshot", "runpod", "genesis_cloud", "nebius", "scaleway"];
     providers.forEach(p => {
       const envKey = `${p.toUpperCase()}_API_KEY`;
       const info = keys[envKey];
@@ -1082,10 +1154,13 @@ async function renderApiKeysTab() {
       }
     });
 
-    const urlRunpodInput = document.getElementById("url-runpod");
-    if (urlRunpodInput && keys["RUNPOD_BASE_URL"]) {
-      urlRunpodInput.value = keys["RUNPOD_BASE_URL"].masked ? keys["RUNPOD_BASE_URL"].masked : "";
-    }
+    ["runpod", "nebius", "scaleway", "genesis_cloud"].forEach(p => {
+      const urlInput = document.getElementById(`url-${p}`);
+      const envKey = `${p.toUpperCase()}_BASE_URL`;
+      if (urlInput && keys[envKey]) {
+        urlInput.value = keys[envKey].masked ? keys[envKey].masked : "";
+      }
+    });
 
     // Attach Test Key listeners
     document.querySelectorAll(".btn-test-key").forEach(btn => {
@@ -1125,6 +1200,47 @@ async function renderApiKeysTab() {
       };
     });
 
+    // Attach Delete Key listeners
+    document.querySelectorAll(".btn-delete-key").forEach(btn => {
+      btn.onclick = async () => {
+        const provider = btn.getAttribute("data-provider");
+        const envKey = `${provider.toUpperCase()}_API_KEY`;
+
+        if (!confirm(`Möchtest du den API Key für ${provider.toUpperCase()} wirklich löschen?`)) {
+          return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = "Löschen...";
+
+        try {
+          const res = await postApi("/api/keys/delete", { provider, key: envKey });
+          const data = await res.json();
+          btn.disabled = false;
+          btn.textContent = "Löschen";
+
+          if (res.ok && data.success) {
+            const input = document.getElementById(`key-${provider}`);
+            if (input) input.value = "";
+            const urlInput = document.getElementById(`url-${provider}`);
+            if (urlInput) urlInput.value = "";
+            const badge = document.getElementById(`badge-${provider}`);
+            if (badge) {
+              badge.className = "key-status-badge badge-missing";
+              badge.textContent = "Not Configured";
+            }
+            alert(data.message || `API Key für ${provider.toUpperCase()} wurde erfolgreich gelöscht.`);
+          } else {
+            alert("Fehler beim Löschen des API Keys: " + (data.error || "Unbekannter Fehler"));
+          }
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = "Löschen";
+          alert("Fehler beim Löschen des API Keys: " + err);
+        }
+      };
+    });
+
   } catch (err) {
     console.error("Failed to render API keys tab:", err);
   }
@@ -1133,36 +1249,43 @@ async function renderApiKeysTab() {
 // Save All API Keys to Encrypted Local Vault
 async function saveApiKeys() {
   const payload = {};
-  const providers = ["openrouter", "gemini", "anthropic", "openai", "mistral", "moonshot", "runpod"];
+  const providers = ["openrouter", "gemini", "anthropic", "openai", "mistral", "moonshot", "runpod", "genesis_cloud", "nebius", "scaleway"];
 
   providers.forEach(p => {
-    const val = document.getElementById(`key-${p}`)?.value.trim() || "";
-    // Only send if user typed a new key (not the masked placeholder)
-    if (val && !val.includes("...")) {
+    const input = document.getElementById(`key-${p}`);
+    const val = input ? input.value.trim() : "";
+    if (!val) {
+      payload[`${p.toUpperCase()}_API_KEY`] = "";
+    } else if (!val.includes("...") && !val.startsWith("***")) {
       payload[`${p.toUpperCase()}_API_KEY`] = val;
     }
   });
 
-  const runpodUrl = document.getElementById("url-runpod")?.value.trim() || "";
-  if (runpodUrl && !runpodUrl.includes("...")) {
-    payload["RUNPOD_BASE_URL"] = runpodUrl;
-  }
+  ["runpod", "nebius", "scaleway", "genesis_cloud"].forEach(p => {
+    const urlInput = document.getElementById(`url-${p}`);
+    const urlVal = urlInput ? urlInput.value.trim() : "";
+    if (!urlVal) {
+      payload[`${p.toUpperCase()}_BASE_URL`] = "";
+    } else if (!urlVal.includes("...") && !urlVal.startsWith("***")) {
+      payload[`${p.toUpperCase()}_BASE_URL`] = urlVal;
+    }
+  });
 
   if (Object.keys(payload).length === 0) {
-    return alert("No new API key entered to save.");
+    return alert("Keine neuen API-Keys oder Änderungen eingegeben.");
   }
 
   try {
     const res = await postApi("/api/keys", { keys: payload });
     if (res.ok) {
-      alert("API Keys successfully encrypted (AES-256-CTR + HMAC) and saved to local vault.");
+      alert("API Keys erfolgreich im lokalen Tresor aktualisiert (AES-256-CTR + HMAC).");
       await renderApiKeysTab();
     } else {
       const errData = await res.json();
-      alert("Failed to save API keys: " + (errData.error || "Unknown error"));
+      alert("Fehler beim Speichern der API Keys: " + (errData.error || "Unbekannter Fehler"));
     }
   } catch (err) {
-    alert("Failed to save API keys: " + err);
+    alert("Fehler beim Speichern der API Keys: " + err);
   }
 }
 

@@ -127,7 +127,13 @@ def load_encrypted_secrets() -> dict:
         "MISTRAL_API_KEY": "",
         "MOONSHOT_API_KEY": "",
         "RUNPOD_API_KEY": "",
-        "RUNPOD_BASE_URL": ""
+        "RUNPOD_BASE_URL": "",
+        "GENESIS_CLOUD_API_KEY": "",
+        "GENESIS_CLOUD_BASE_URL": "",
+        "NEBIUS_API_KEY": "",
+        "NEBIUS_BASE_URL": "",
+        "SCALEWAY_API_KEY": "",
+        "SCALEWAY_BASE_URL": ""
     }
     
     if os.path.exists(SECRETS_FILE):
@@ -154,12 +160,20 @@ def save_encrypted_secrets(new_secrets: dict) -> dict:
     """Encrypts and saves secrets to .harness_secrets.enc with 0600 permissions."""
     current = load_encrypted_secrets()
     for k, v in new_secrets.items():
-        if k in current and isinstance(v, str):
-            clean_v = v.strip()
-            if clean_v:
-                current[k] = clean_v
-                os.environ[k] = clean_v
-            else:
+        if k in current:
+            if isinstance(v, str):
+                clean_v = v.strip()
+                if not clean_v:
+                    current[k] = ""
+                    if k in os.environ:
+                        del os.environ[k]
+                elif "..." in clean_v or clean_v.startswith("***"):
+                    # Ignore masked placeholder value to preserve real key
+                    pass
+                else:
+                    current[k] = clean_v
+                    os.environ[k] = clean_v
+            elif v is None:
                 current[k] = ""
                 if k in os.environ:
                     del os.environ[k]
@@ -173,6 +187,27 @@ def save_encrypted_secrets(new_secrets: dict) -> dict:
         json.dump(enc_data, f, indent=2)
     _ensure_file_permissions(SECRETS_FILE)
     return current
+
+def delete_encrypted_secret(key_name: str) -> bool:
+    """Deletes an encrypted secret by key_name from memory, env, and vault file."""
+    current = load_encrypted_secrets()
+    was_present = bool(current.get(key_name) or os.environ.get(key_name))
+    current[key_name] = ""
+    if key_name in os.environ:
+        del os.environ[key_name]
+        
+    enc_data = {}
+    for k, v in current.items():
+        if v:
+            enc_data[k] = encrypt_secret(v)
+            
+    with open(SECRETS_FILE, "w", encoding="utf-8") as f:
+        json.dump(enc_data, f, indent=2)
+    _ensure_file_permissions(SECRETS_FILE)
+    return was_present
+
+# Alias for convenience
+delete_secret = delete_encrypted_secret
 
 if __name__ == "__main__":
     test_str = "sk-or-v1-sample-api-key-123456"
