@@ -137,6 +137,7 @@ function switchTab(tabKey) {
   if (tabKey === "hardware") renderHardwareTab();
   if (tabKey === "memory") renderMemoryTab();
   if (tabKey === "apikeys") renderApiKeysTab();
+  if (tabKey === "okf") renderOKFTab();
 }
 
 // Initial Data Fetching
@@ -341,6 +342,9 @@ function renderSlices() {
         <button class="btn btn-primary btn-sm btn-run-single-slice" data-name="${s.name}">
           Run Harness Slice
         </button>
+        <button class="btn btn-danger btn-sm btn-delete-slice" data-name="${s.name}" title="Slice löschen">
+          Löschen
+        </button>
       </div>
     </div>
   `).join('');
@@ -360,6 +364,15 @@ function renderSlices() {
       runSlice(name);
     });
   });
+
+  document.querySelectorAll(".btn-delete-slice").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const name = btn.getAttribute("data-name");
+      if (confirm(`Möchtest du die Slice "${name}" wirklich löschen?`)) {
+        await deleteSlice(name);
+      }
+    });
+  });
 }
 
 async function toggleSlice(name, completed) {
@@ -369,6 +382,21 @@ async function toggleSlice(name, completed) {
     await fetchStatus();
   } catch (err) {
     console.error("Toggle slice failed:", err);
+  }
+}
+
+async function deleteSlice(name) {
+  try {
+    const res = await postApi("/api/slices/delete", { name });
+    const data = await res.json();
+    if (data.success) {
+      await fetchSlices();
+      await fetchStatus();
+    } else {
+      alert(`Fehler beim Löschen von Slice "${name}".`);
+    }
+  } catch (err) {
+    console.error("Delete slice failed:", err);
   }
 }
 
@@ -1298,3 +1326,60 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
 }
+
+// Render OKF Knowledge Graph Tab
+async function renderOKFTab() {
+  const metricsDiv = document.getElementById("okf-metrics");
+  const nodesDiv = document.getElementById("okf-nodes-list");
+  if (!metricsDiv || !nodesDiv) return;
+
+  try {
+    const res = await fetch(`${API_BASE}/api/okf`);
+    if (!res.ok) return;
+    const data = await res.json();
+
+    metricsDiv.innerHTML = `
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+        <div style="background:rgba(255,255,255,0.03);padding:8px;border-radius:4px;border:1px solid var(--border-color);">
+          <small style="color:var(--text-secondary);">Total Nodes</small>
+          <div style="font-size:1.2rem;font-weight:bold;color:var(--accent-cyan);">${data.total_nodes || 0}</div>
+        </div>
+        <div style="background:rgba(255,255,255,0.03);padding:8px;border-radius:4px;border:1px solid var(--border-color);">
+          <small style="color:var(--text-secondary);">Graph Edges</small>
+          <div style="font-size:1.2rem;font-weight:bold;color:var(--accent-purple);">${data.total_edges || 0}</div>
+        </div>
+      </div>
+      <p style="margin:4px 0;"><strong>Standard:</strong> OKF v0.2</p>
+      <p style="margin:4px 0;"><strong>Root:</strong> <code>/docs/okf/index.md</code></p>
+    `;
+
+    if (data.nodes && data.nodes.length > 0) {
+      nodesDiv.innerHTML = data.nodes.map(n => `
+        <div style="background:rgba(255,255,255,0.02);padding:8px;border-radius:4px;border:1px solid var(--border-color);font-size:0.82rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <strong style="color:var(--accent-cyan);">${escapeHtml(n.label)}</strong>
+            <span style="background:var(--accent-purple);color:#fff;padding:1px 5px;border-radius:3px;font-size:0.68rem;">${escapeHtml(n.type)}</span>
+          </div>
+          <div style="color:var(--text-secondary);font-size:0.78rem;">${escapeHtml(n.path)}</div>
+        </div>
+      `).join("");
+    } else {
+      nodesDiv.innerHTML = "<p style='color:var(--text-secondary);'>No concept nodes found.</p>";
+    }
+
+    const iframe = document.getElementById("okf-frame");
+    if (iframe) iframe.src = `${API_BASE}/api/okf/visualizer?t=${Date.now()}`;
+  } catch (err) {
+    console.error("OKF render error:", err);
+  }
+}
+
+// Bind OKF Refresh Button
+document.addEventListener("DOMContentLoaded", () => {
+  const btnRefresh = document.getElementById("btn-refresh-okf");
+  if (btnRefresh) {
+    btnRefresh.addEventListener("click", () => {
+      renderOKFTab();
+    });
+  }
+});

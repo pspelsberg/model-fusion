@@ -538,6 +538,42 @@ def add_new_slice(slice_name: str, description: str):
         f.write(f"\n- [ ] {slice_name} - {description}")
     return True
 
+def delete_slice(slice_name: str) -> bool:
+    if not validate_slice_name(slice_name) or not os.path.exists(ACTIVE_TASK_PATH):
+        return False
+    with open(ACTIVE_TASK_PATH, "r", encoding="utf-8") as f:
+        lines = f.readlines()
+    
+    new_lines = []
+    deleted = False
+    for line in lines:
+        line_str = line.strip()
+        if line_str.startswith("- [ ]") or line_str.startswith("- [x]") or line_str.startswith("- [X]"):
+            content = line_str[5:].strip()
+            if " - " in content:
+                s_name = content.split(" - ", 1)[0].strip()
+            else:
+                s_name = content.strip()
+            
+            if s_name == slice_name:
+                deleted = True
+                continue
+        
+        new_lines.append(line)
+            
+    if deleted:
+        with open(ACTIVE_TASK_PATH, "w", encoding="utf-8") as f:
+            f.writelines(new_lines)
+            
+        spec_path = os.path.join(SLICES_DIR, f"{slice_name}.md")
+        if os.path.exists(spec_path):
+            try:
+                os.remove(spec_path)
+            except Exception as e:
+                logger.warning(f"Could not remove spec file {spec_path}: {e}")
+                
+    return deleted
+
 def run_harness_background(slice_name=None, job_id=None):
     global HARNESS_STATE
     if not job_id:
@@ -853,6 +889,31 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
                 })
                 return
 
+            elif path == "/api/okf":
+                try:
+                    from harness.okf_bundle import get_okf_graph_data
+                    self._send_json(get_okf_graph_data())
+                except Exception as e:
+                    self._send_error(f"Error fetching OKF graph: {e}", 500)
+                return
+
+            elif path == "/api/okf/visualizer":
+                try:
+                    from harness.okf_bundle import VISUALIZER_PATH, generate_okf_visualizer_html
+                    if not os.path.exists(VISUALIZER_PATH):
+                        generate_okf_visualizer_html()
+                    with open(VISUALIZER_PATH, "r", encoding="utf-8") as f:
+                        html_content = f.read()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Access-Control-Allow-Origin", self._get_allowed_origin())
+                    self.send_header("Content-Length", str(len(html_content.encode("utf-8"))))
+                    self.end_headers()
+                    self.wfile.write(html_content.encode("utf-8"))
+                except Exception as e:
+                    self._send_error(f"Error rendering OKF visualizer: {e}", 500)
+                return
+
         return super().do_GET()
 
     def do_POST(self):
@@ -916,6 +977,15 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
                 return
             add_new_slice(slice_name, description)
             self._send_json({"success": True, "name": slice_name, "description": description})
+            return
+
+        elif path == "/api/slices/delete":
+            slice_name = body.get("name", "").strip()
+            if not slice_name or not validate_slice_name(slice_name):
+                self._send_error("Invalid slice name")
+                return
+            success = delete_slice(slice_name)
+            self._send_json({"success": success, "name": slice_name})
             return
 
         elif path == "/api/classify_file":
@@ -1237,6 +1307,17 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
 
 def run_server(port=8000):
     ensure_docs_structure()
+
+    # Initialize OKF v0.2 Knowledge Bundle & Export Security Contracts
+    try:
+        from harness.okf_bundle import init_okf_bundle, export_review_contract_to_okf, generate_okf_visualizer_html
+        init_okf_bundle()
+        export_review_contract_to_okf()
+        generate_okf_visualizer_html()
+        print(" [+] OKF v0.2 Knowledge Bundle initialized & security contracts exported.")
+    except Exception as e:
+        print(f" [!] OKF Init Warning: {e}")
+
     server_address = ("", port)
     httpd = HTTPServer(server_address, ModelFusionAPIHandler)
     print("\n" + "=" * 75)

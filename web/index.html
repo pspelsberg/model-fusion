@@ -139,6 +139,16 @@
           </svg>
           <span>API Keys & Provider Settings</span>
         </li>
+        <li class="nav-item" data-tab="okf">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+            <circle cx="12" cy="10" r="2"></circle>
+            <path d="M12 12v4"></path>
+          </svg>
+          <span>Open Knowledge Graph</span>
+          <span class="nav-badge" style="background:var(--accent-purple);color:#fff;">OKF v0.2</span>
+        </li>
       </ul>
 
       <div class="sidebar-footer">
@@ -904,6 +914,35 @@
             </div>
           </div>
 
+        </div>
+      </section>
+
+      <!-- TAB 10: OPEN KNOWLEDGE FORMAT (OKF v0.2) GRAPH -->
+      <section id="tab-okf" class="tab-pane">
+        <div class="pane-header">
+          <div>
+            <h2>Open Knowledge Format (OKF v0.2) Graph</h2>
+            <p>Interoperable, vendor-neutral concept graph connecting VSA Specs, Security Contracts, and Anti-Timeline Lessons.</p>
+          </div>
+          <div style="display:flex;gap:10px;">
+            <button id="btn-refresh-okf" class="btn btn-secondary">Refresh OKF Graph</button>
+            <a href="/api/okf/visualizer" target="_blank" class="btn btn-primary glow-button">Open Fullscreen Visualizer</a>
+          </div>
+        </div>
+
+        <div class="okf-layout" style="display:grid;grid-template-columns:300px 1fr;gap:20px;min-height:550px;">
+          <div class="card" style="padding:16px;">
+            <h3 style="margin-top:0;font-size:1.05rem;color:var(--accent-cyan);">OKF Bundle Stats</h3>
+            <div id="okf-metrics" style="font-size:0.9rem;color:var(--text-secondary);line-height:1.8;">
+              <p>Loading OKF metrics...</p>
+            </div>
+            <hr style="border:0;border-top:1px solid var(--border-color);margin:16px 0;">
+            <h4 style="font-size:0.95rem;margin-bottom:8px;">Concept Nodes</h4>
+            <div id="okf-nodes-list" style="display:flex;flex-direction:column;gap:6px;max-height:350px;overflow-y:auto;"></div>
+          </div>
+          <div class="card" style="padding:0;position:relative;overflow:hidden;background:#0b0f19;border-radius:8px;">
+            <iframe id="okf-frame" src="/api/okf/visualizer" style="width:100%;height:100%;min-height:550px;border:none;"></iframe>
+          </div>
         </div>
       </section>
 

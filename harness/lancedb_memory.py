@@ -132,11 +132,26 @@ class AntiTimelineMemory:
         error_summary: str, fix_summary: str, archetype: str
     ) -> None:
         """
-        Append-Only logic for lessons_learned: stores anonymized error fixes.
+        Append-Only logic for lessons_learned: stores anonymized error fixes and syncs to OKF bundle.
         """
         combined_text = f"Error: {error_summary} Fix: {fix_summary}"
         emb = compute_simple_embedding(combined_text)
         ts = time.time()
+        lesson_id = int(ts * 1000) % 100000
+
+        # Sync to OKF Knowledge Bundle
+        try:
+            from harness.okf_bundle import sync_lesson_to_okf
+            sync_lesson_to_okf(
+                lesson_id=lesson_id,
+                slice_name=slice_name,
+                archetype=archetype,
+                error_summary=error_summary,
+                fix_summary=fix_summary,
+                updated_at_slice=slice_index
+            )
+        except Exception as e:
+            print(f"[!] OKF Lesson Sync Warning: {e}")
 
         if self.use_native_lancedb:
             try:

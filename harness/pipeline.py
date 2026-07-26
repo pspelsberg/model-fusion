@@ -314,6 +314,14 @@ class MasterPipeline:
             f.write(arch_judge_output)
         print(f"  [OK] Final Fused Spec written to '{slice_spec_path}'.")
 
+        # Sync fused spec to OKF Knowledge Bundle (docs/okf/specs/)
+        try:
+            from harness.okf_bundle import save_spec_as_okf
+            save_spec_as_okf(slice_name, arch_judge_output)
+            print(f"  [OKF] Fused spec synced to OKF bundle concept under 'docs/okf/specs/'.")
+        except Exception as e:
+            print(f"  [!] OKF Spec Sync Warning: {e}")
+
         # --- PHASE 4 & 5: LOCAL EXECUTION & TESTING LOOP ---
         print("\nPHASE 4 & 5: Local Execution & Vitest Testing Loop")
         self._ensure_env_validation()

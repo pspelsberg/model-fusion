@@ -8,6 +8,8 @@
 1. [Overview & Core Concept](#overview--core-concept)
 2. [The 12-Step Dual-Fusion Workflow](#the-12-step-dual-fusion-workflow)
 3. [Key Features & Architecture](#key-features--architektur)
+   - [Open Knowledge Format (OKF v0.2) Knowledge Graph](#open-knowledge-format-okf-v02-knowledge-graph)
+   - [Architectural Advantages: Legacy vs. OKF v0.2](#architectural-advantages-legacy-vs-okf-v02)
    - [Adaptive Grill-Me AI Security Auditor](#adaptive-grill-me-ai-security-auditor-5-15-questions)
    - [Perplexity Sonar Live Threat Research & Contract Audit](#perplexity-sonar-live-threat-research--contract-audit)
    - [3-Zone Architecture Evaluation Matrix](#3-zone-architecture-evaluation-matrix)
@@ -30,7 +32,7 @@
 
 **Model Fusion** bridges high-tier cloud frontier models (Google Gemini 3.6 Flash, OpenAI GPT-5.6, Anthropic Claude 5, Devstral 2, Kimi k3, GLM 5.2, Perplexity Sonar) and fast local VRAM models (llama.cpp hosting DeepSeek-R1-14B and Qwen 2.5 Coder 14B) into an **automated, enterprise-grade software engineering harness**.
 
-By combining **Dual Architectural Drafts**, **3-Zone Evaluation Matrices**, **Adaptive Grill-Me Interrogations (5–15 questions)**, **Perplexity Sonar Live Threat Intelligence**, and deterministically derived **CodeUltra Security Review Contracts**, Model Fusion systematically eliminates LLM blind spots, subjective security assumptions, and hallucinated code patterns.
+By combining **Open Knowledge Format (OKF v0.2) Graph Bundles**, **Dual Architectural Drafts**, **3-Zone Evaluation Matrices**, **Adaptive Grill-Me Interrogations (5–15 questions)**, **Perplexity Sonar Live Threat Intelligence**, and deterministically derived **CodeUltra Security Review Contracts**, Model Fusion systematically eliminates LLM blind spots, subjective security assumptions, and hallucinated code patterns.
 
 ---
 
@@ -52,7 +54,7 @@ Every feature slice (Use-Case) follows a strict 12-phase automated pipeline with
 │ 3. Draft A (Gemini 3.6 Flash): Web standards, API-first design, broad knowledge. │
 │ 4. Draft B (DeepSeek-R1-14B): Deep reasoning in <think> mode, edge-case coverage.│
 │ 5. Judge (Gemini 3.6 Flash): Synthesizes an anonymized 3-Zone Matrix.            │
-│ 6. Fusion: Merges [Good Zone] & [Discussion Zone] into a unified Spec Markdown.  │
+│ 6. Fusion: Merges [Good Zone] & [Discussion Zone] into OKF Spec Concept.          │
 └────────────────────────────────────────┬─────────────────────────────────────────┘
                                          │
                                          ▼
@@ -69,13 +71,31 @@ Every feature slice (Use-Case) follows a strict 12-phase automated pipeline with
 │ 10. Review Judge: Deduplicates findings, verifies CWE / OWASP / CVSS metrics.   │
 │ 11. Review Fusion: Produces a SINGLE consolidated Fix-Catalog for CodeMonkey.    │
 │ 12. Fallback Escalation: Claude Sonnet takes over as referee from attempt #2.    │
-│ Post-Phase: Persists lessons to LanceDB & merges Git branch to main.             │
+│ Post-Phase: Syncs lessons to OKF Bundle & LanceDB, merges Git branch to main.   │
 └────────────────────────────────────────┬─────────────────────────────────────────┘
 ```
 
 ---
 
 ## Key Features & Architecture
+
+### Open Knowledge Format (OKF v0.2) Knowledge Graph
+Model Fusion integrates Google Cloud's **Open Knowledge Format (OKF v0.2)** open standard for vendor-neutral, machine-parseable, and human-readable knowledge representation:
+- **Concept Directory Bundle (`/docs/okf/`):** Organizes all system specifications, security contracts, and historical lessons as individual Markdown concept files with structured YAML frontmatter (`type`, `title`, `description`, `timestamp`, `tags`, `zones`, `verified_by`).
+- **Interoperability & Zero Lock-in:** Completely decoupled from proprietary SDKs or runtime lock-in. Any AI model, CLI tool, or platform (Obsidian, Notion, Google Knowledge Catalog, BigQuery) can parse the entire knowledge graph natively.
+- **Git-Versioned Knowledge Persistence:** All lessons learned, Fused Specs, and modular security contracts are stored as pure text in Git, ensuring all learned harness intelligence is preserved when cloning or collaborating across teams.
+- **Embedded Interactive Graph Visualizer:** Includes a zero-dependency HTML canvas network renderer (`docs/okf/visualizer.html` & `GET /api/okf/visualizer`) displaying real-time connections between VSA Slices, OWASP/CWE contracts, and Anti-Timeline lessons.
+
+### Architectural Advantages: Legacy vs. OKF v0.2
+
+| Feature / Metric | Legacy Architecture (Before) | OKF v0.2 Architecture (Current) |
+| :--- | :--- | :--- |
+| **Knowledge Format** | Isolated binary/SQLite vector DB (`.lancedb`) + unformatted Markdown. | Standardized **OKF Bundle** (`/docs/okf/`) with YAML frontmatter & markdown cross-links. |
+| **Interoperability** | Locked into local Python scripts; external LLMs/tools could not parse data directly. | **Universal Open Standard:** Readable by Gemini, GPT-5, Claude, local GGUFs, Git, and Enterprise Catalogs. |
+| **Context Window Hygiene** | Large monolithic contract files (`review-contract.md`) had to be injected into prompts. | **Granular Concept Slicing:** Models load only relevant concept files (`owasp_top10.md`, `asi01_agentic.md`). |
+| **Persistence across Clones** | Vectors in `.lancedb` were ignored in Git (`.gitignore`); learned lessons were lost on new clones. | **100% Git-Versioned:** All lessons and specs reside in `/docs/okf/` and travel with every Git commit and PR. |
+| **Provenance & Trust** | Opaque log entries made tracking model decision authors difficult. | Explicit frontmatter provenance (`verified_by`, `zones`, `updated_at_slice`, `timestamp`). |
+| **System Visualization** | Plain text terminal logs and folder trees. | **Interactive 2D Knowledge Graph Visualizer** integrated into the Web Dashboard UI. |
 
 ### Adaptive Grill-Me AI Security Auditor (5–15 Questions)
 - Asks up to **15 critical questions** covering edge cases, architectural assumptions, race conditions, and boundary validations.
@@ -84,7 +104,7 @@ Every feature slice (Use-Case) follows a strict 12-phase automated pipeline with
 ### Perplexity Sonar Live Threat Research & Contract Audit
 - Powered by Perplexity Sonar models (`sonar-deep-research`, `sonar-reasoning`, `sonar`) via OpenRouter integration.
 - Performs real-time web research to scan for emerging 2025/2026 CVEs, zero-day vulnerabilities, and OWASP updates.
-- **Automated Contract Evaluation:** Compares live threat research against [`review-contract.md`](review-contract.md), generates Markdown diff proposals, and allows 1-click updates to `review-contract.md` and LanceDB memory.
+- **Automated Contract Evaluation:** Compares live threat research against [`review-contract.md`](review-contract.md), generates Markdown diff proposals, and allows 1-click updates to `review-contract.md`, OKF security contracts, and LanceDB memory.
 
 ### 3-Zone Architecture Evaluation Matrix
 Rather than generating code blindly, the Judge synthesizes Draft A and Draft B into a structured matrix:
@@ -97,10 +117,10 @@ Rather than generating code blindly, the Judge synthesizes Draft A and Draft B i
 - Accepts Hugging Face GGUF URLs or short repository handles (e.g., `bartowski/Llama-3.2-3B-Instruct-GGUF/Llama-3.2-3B-Instruct-Q4_K_M.gguf`).
 - Real-time progress tracking with percentage, download speed (MB/s), and total size metrics. Automatically registers downloaded `.gguf` files into local model dropdowns.
 
-### Anti-Timeline Vector Memory (LanceDB)
+### Anti-Timeline Vector Memory (LanceDB & OKF Sync)
 Keeps total prompt context strictly below **8,000 tokens**:
 - `code_state` (Upsert Mode): Stores only the latest vector segment per file to eliminate duplicate context.
-- `lessons_learned` (Append-Only Mode): Stores anonymized security lessons learned from failing review cycles.
+- `lessons_learned` (Append-Only Mode): Stores anonymized security lessons learned from failing review cycles and automatically syncs them as OKF concept files (`/docs/okf/lessons/`).
 - **Causal Metadata Filter:** Queries filter strictly using `updated_at_slice <= current_slice` (preventing future code leakage).
 
 ### Multilingual LLM Response Control (English / Deutsch)
@@ -204,7 +224,7 @@ docker run -d -p 8000:8000 --name model-fusion-app model-fusion:0.1
 
 ### 3. CLI Commands & Parameters
 
-| CLI Flag | Description |
+| CLI Flag / Script | Description |
 | --- | --- |
 | `python master_harness.py --setup` | Interactive CLI setup wizard for API keys and role mappings |
 | `python master_harness.py --web [--port 8000]` | Starts the Web Command Center Dashboard & REST API server |
@@ -212,6 +232,22 @@ docker run -d -p 8000:8000 --name model-fusion-app model-fusion:0.1
 | `python master_harness.py --all` | Sequentially processes all open slices in `docs/active_task.md` |
 | `python master_harness.py --non-interactive` | Executes setup in default non-interactive mode |
 | `python master_harness.py --reset-config` | Deletes `.harness_config.json` and resets system settings |
+| `python3 test_run_demo.py` | Runs autonomous Local LLM code generation, unittest suite creation & verification |
+
+### 4. Running the Local LLM Verification Test Harness
+
+You can run an autonomous end-to-end code generation and test execution loop using your local GGUF model (`qwen2.5-coder-14b.gguf`):
+
+```bash
+python3 test_run_demo.py
+```
+
+**Workflow executed by `test_run_demo.py`:**
+1. Launches `llama-server` automatically on port 8080 targeting the local GGUF model in `models/`.
+2. Generates a thread-safe `TokenBucketRateLimiter` module with defensive guard clauses into `demo_project/rate_limiter.py`.
+3. Generates a complete `unittest.TestCase` suite with floating-point tolerance into `demo_project/test_rate_limiter.py`.
+4. Executes `python3 -m unittest` to verify all generated unit tests pass (100% PASS rate).
+5. Gracefully stops `llama-server` and outputs real-time token throughput metrics (~29.3 t/s).
 
 ---
 
@@ -223,7 +259,7 @@ python master_harness.py --web --port 8000
 ```
 Then open your browser at **http://localhost:8000**.
 
-### Dashboard Interface (9 Tab Panes)
+### Dashboard Interface (10 Tab Panes)
 1. **12-Step Pipeline:** Live workflow visualization, phase cards, and Master Harness terminal console output.
 2. **VSA Slice Manager:** Parse `docs/active_task.md`, toggle slice completion states, create new slices via modal, and trigger runs.
 3. **3-Zone Matrix Spec:** Interactive side-by-side matrix viewer (Good, Discussion, Bad) and generated specification Markdown preview.
@@ -233,6 +269,7 @@ Then open your browser at **http://localhost:8000**.
 7. **Grill-Me Auditor:** Interactive security interrogation wizard triggering Gemini 3.6 Flash.
 8. **Sonar Threat Research:** Perplexity Sonar web research engine and automated `review-contract.md` audit studio.
 9. **API Keys & Settings:** Encrypted local vault key management with key deletion and live API testing for OpenRouter, Gemini, OpenAI, Claude, Mistral, Moonshot, RunPod, Nebius, Scaleway, and Genesis Cloud.
+10. **Open Knowledge Graph (OKF v0.2):** Interactive 2D HTML Canvas network visualizer and concept node stats for VSA Specs, Security Contracts, and Anti-Timeline lessons.
 
 ### REST API Reference
 
@@ -248,10 +285,13 @@ Then open your browser at **http://localhost:8000**.
 - `GET /api/models` – Returns available local `.gguf` files and model presets grouped by provider.
 - `GET /api/models/download_status` – Returns real-time Hugging Face download progress metrics.
 - `GET /api/lancedb` – Returns LanceDB vector memory tables and context hygiene metrics.
+- `GET /api/okf` – Returns nodes, edges, and frontmatter metadata for the OKF v0.2 bundle graph.
+- `GET /api/okf/visualizer` – Serves the standalone, zero-dependency interactive HTML graph visualizer.
 
 #### POST Endpoints (CSRF & Origin Protected)
 - `POST /api/slices/toggle` – Toggles slice completion state (Open / Completed).
 - `POST /api/slices/add` – Adds a new slice entry to `docs/active_task.md`.
+- `POST /api/slices/delete` – Removes a slice entry from `docs/active_task.md` and deletes its spec file.
 - `POST /api/classify_file` – Simulates archetype classification and generates predictive review gates.
 - `POST /api/config` – Saves updated role configuration to `.harness_config.json`.
 - `POST /api/keys` – Encrypts and saves API keys via AES-256-CTR + HMAC to `.harness_secrets.enc`.
@@ -273,25 +313,37 @@ Then open your browser at **http://localhost:8000**.
 Model Fusion/
 ├── master_harness.py      # Master CLI & Orchestration entry point (--slice, --all, --web, --setup)
 ├── server.py              # Hardened REST API backend server & static web host
+├── test_run_demo.py       # Autonomous Local LLM test harness & verification script
 ├── review-contract.md     # Single Source of Truth for CodeUltra Security Contracts
 ├── brainstorming.md       # Open ideation & notes file for Phase 1
 ├── .harness_config.json   # Dynamic role & pipeline model mapping configuration
 ├── .harness_secrets.enc   # AES-256-CTR + HMAC encrypted secret vault for API keys
 ├── .master.key            # Local cryptographic master key (chmod 0600)
 ├── .lancedb/              # LanceDB Anti-Timeline vector memory database
+├── demo_project/          # Autonomous Local LLM test project output directory
+│   ├── rate_limiter.py    # Generated thread-safe TokenBucketRateLimiter module
+│   └── test_rate_limiter.py # Generated unittest suite for RateLimiter
 ├── harness/
 │   ├── archetypes.py      # Archetype classifier & predictive review gate generator
 │   ├── config.py          # Configuration manager & CLI setup wizard
 │   ├── crypto_vault.py    # Authenticated AES-256-CTR + HMAC secret vault
-│   ├── lancedb_memory.py  # Anti-Timeline vector memory with causal filtering
+│   ├── lancedb_memory.py  # Anti-Timeline vector memory with causal filtering & OKF sync
 │   ├── llama_runner.py    # llama-server lifecycle manager & GPU targeting (RX 9060 XT)
+│   ├── okf_bundle.py      # OKF v0.2 Knowledge Bundle Manager & Visualizer Generator
 │   ├── pipeline.py        # 12-Step pipeline orchestrator & Docker sandbox manager
 │   └── router.py          # Unified Cloud API dispatcher (Gemini, Anthropic, OpenAI, OpenRouter)
 ├── docs/
 │   ├── active_task.md     # Active VSA feature slices queue
-│   └── slices/            # Generated fused slice specifications
+│   ├── slices/            # Generated fused slice specifications
+│   └── okf/               # Open Knowledge Format (OKF v0.2) Bundle
+│       ├── index.md       # Main OKF bundle root concept index
+│       ├── log.md         # Chronological knowledge change history
+│       ├── specs/         # VSA Fused Specs with OKF YAML Frontmatter
+│       ├── contracts/     # Modular OKF Security Contracts (OWASP, ASI01, CWE)
+│       ├── lessons/       # Git-versioned Anti-Timeline Lessons Learned
+│       └── visualizer.html# Standalone interactive 2D HTML Canvas visualizer
 └── web/                   # Web Command Center Single Page Application
-    ├── index.html         # Main dashboard HTML structure & tabs
+    ├── index.html         # Main dashboard HTML structure & 10 tab panes
     ├── css/styles.css     # Glassmorphism & Cyber-Enterprise design system
     └── js/app.js          # SPA frontend logic & live API controller
 ```

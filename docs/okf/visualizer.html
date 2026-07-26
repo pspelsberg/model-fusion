@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Model Fusion OKF Knowledge Graph Visualizer</title>
+    <style>
+        :root {
+            --bg-color: #0b0f19;
+            --card-bg: #131b2e;
+            --text-color: #e2e8f0;
+            --accent-cyan: #38bdf8;
+            --accent-purple: #c084fc;
+            --accent-green: #4ade80;
+            --accent-orange: #fb923c;
+            --border-color: #1e293b;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+        #sidebar {
+            width: 320px;
+            background: var(--card-bg);
+            border-right: 1px solid var(--border-color);
+            padding: 16px;
+            box-sizing: border-box;
+            overflow-y: auto;
+        }
+        #main-canvas-container {
+            flex: 1;
+            position: relative;
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        h2 {
+            font-size: 1.1rem;
+            margin-top: 0;
+            color: var(--accent-cyan);
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 8px;
+        }
+        .node-card {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 10px;
+            margin-bottom: 10px;
+            font-size: 0.85rem;
+        }
+        .badge {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.7rem;
+            font-weight: bold;
+            background: var(--accent-purple);
+            color: #fff;
+        }
+    </style>
+</head>
+<body>
+    <div id="sidebar">
+        <h2>OKF Knowledge Graph</h2>
+        <div id="graph-stats">Loading nodes...</div>
+        <hr style="border:0;border-top:1px solid var(--border-color);margin:16px 0;">
+        <div id="node-details">
+            <p style="color:#94a3b8;">Click on any concept node in the graph to view details and links.</p>
+        </div>
+    </div>
+    <div id="main-canvas-container">
+        <canvas id="graphCanvas"></canvas>
+    </div>
+
+    <script>
+        const graphData = {"version": "0.2", "timestamp": "2026-07-26T11:04:50.428949+00:00", "total_nodes": 10, "total_edges": 11, "nodes": [{"id": "/index.md", "label": "Model Fusion Open Knowledge Bundle", "type": "OKFBundleRoot", "path": "/index.md", "description": "Interoperable knowledge graph of VSA Specs, Security Contracts, and Anti-Timeline Lessons.", "timestamp": "2026-07-26T11:04:41.999080+00:00", "tags": ["[model-fusion, okf, vsa, security]"]}, {"id": "/log.md", "label": "Model Knowledge Change Log", "type": "OKFLog", "path": "/log.md", "description": "Chronological record of spec fusion, security updates, and lesson persistence.", "timestamp": "2026-07-26T11:04:41.999135+00:00", "tags": []}, {"id": "/specs/index.md", "label": "VSA Architecture Specifications Index", "type": "VSASpecIndex", "path": "/specs/index.md", "description": "Concept index for specs.", "timestamp": "2026-07-26T11:04:41.999153+00:00", "tags": ["[specs, index]"]}, {"id": "/contracts/index.md", "label": "Security & Compliance Contracts Index", "type": "SecurityContractIndex", "path": "/contracts/index.md", "description": "Concept index for contracts.", "timestamp": "2026-07-26T11:04:50.428278+00:00", "tags": []}, {"id": "/contracts/review_contract.md", "label": "CodeUltra Review Contract (Master)", "type": "SecurityContract", "path": "/contracts/review_contract.md", "description": "Single source of truth for Greenfield design gates and Brownfield security audits.", "timestamp": "2026-07-26T11:04:50.428112+00:00", "tags": ["[security, codeultra, contract, owasp]"]}, {"id": "/contracts/owasp_top10.md", "label": "OWASP Top 10 (2025 Enforcement)", "type": "SecurityRuleSet", "path": "/contracts/owasp_top10.md", "description": "Hardened web crypto, input sanitization, and SSRF prevention guards.", "timestamp": "2026-07-26T11:04:50.428112+00:00", "tags": ["[security, owasp, web-crypto, xss, ssrf]"]}, {"id": "/contracts/asi01_agentic.md", "label": "OWASP Agentic ASI01-ASI10 Safety Guards", "type": "SecurityRuleSet", "path": "/contracts/asi01_agentic.md", "description": "Prevention of autonomous LLM tool misuse, prompt injection, and infinite loops.", "timestamp": "2026-07-26T11:04:50.428112+00:00", "tags": ["[security, agentic, asi01, prompt-injection, sandboxing]"]}, {"id": "/contracts/cwe_guards.md", "label": "CWE Vulnerability & File DoS Guards", "type": "SecurityRuleSet", "path": "/contracts/cwe_guards.md", "description": "Memory bounds, safe path traversal, and anti-deadlock thread locks.", "timestamp": "2026-07-26T11:04:50.428112+00:00", "tags": ["[security, cwe, path-traversal, dos, thread-safety]"]}, {"id": "/lessons/index.md", "label": "Anti-Timeline Lessons Learned Index", "type": "LessonIndex", "path": "/lessons/index.md", "description": "Concept index for lessons.", "timestamp": "2026-07-26T11:04:41.999153+00:00", "tags": ["[lessons, index]"]}, {"id": "/reviews/index.md", "label": "Review Fusion & Security Audit Index", "type": "ReviewIndex", "path": "/reviews/index.md", "description": "Concept index for reviews.", "timestamp": "2026-07-26T11:04:41.999153+00:00", "tags": ["[reviews, index]"]}], "edges": [{"source": "/index.md", "target": "/specs/index.md", "label": "VSA Architecture Specs"}, {"source": "/index.md", "target": "/contracts/index.md", "label": "CodeUltra Security Contracts"}, {"source": "/index.md", "target": "/lessons/index.md", "label": "Anti-Timeline Memory Lessons"}, {"source": "/index.md", "target": "/reviews/index.md", "label": "Review Findings & Audit Trails"}, {"source": "/contracts/index.md", "target": "/contracts/asi01_agentic.md", "label": "OWASP Agentic ASI01-ASI10 Safety Guards"}, {"source": "/contracts/index.md", "target": "/contracts/cwe_guards.md", "label": "CWE Vulnerability & File DoS Guards"}, {"source": "/contracts/index.md", "target": "/contracts/owasp_top10.md", "label": "OWASP Top 10 (2025 Enforcement)"}, {"source": "/contracts/index.md", "target": "/contracts/review_contract.md", "label": "CodeUltra Review Contract (Master)"}, {"source": "/contracts/review_contract.md", "target": "/contracts/owasp_top10.md", "label": "OWASP Top 10 (2025 Rules)"}, {"source": "/contracts/review_contract.md", "target": "/contracts/asi01_agentic.md", "label": "OWASP Agentic ASI01-ASI10 Guards"}, {"source": "/contracts/review_contract.md", "target": "/contracts/cwe_guards.md", "label": "CWE Vulnerability & Tamper Guards"}]};
+        const canvas = document.getElementById('graphCanvas');
+        const ctx = canvas.getContext('2d');
+        let width, height;
+
+        function resize() {
+            width = canvas.width = canvas.clientWidth;
+            height = canvas.height = canvas.clientHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        document.getElementById('graph-stats').innerHTML = `
+            <strong>Nodes:</strong> ${graphData.total_nodes}<br>
+            <strong>Edges:</strong> ${graphData.total_edges}<br>
+            <strong>Standard:</strong> OKF v0.2
+        `;
+
+        const nodes = graphData.nodes.map((n, idx) => ({
+            ...n,
+            x: Math.random() * (width - 200) + 100,
+            y: Math.random() * (height - 200) + 100,
+            vx: 0, vy: 0
+        }));
+
+        let selectedNode = null;
+
+        canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const cx = e.clientX - rect.left;
+            const cy = e.clientY - rect.top;
+
+            selectedNode = null;
+            nodes.forEach(n => {
+                const dist = Math.hypot(n.x - cx, n.y - cy);
+                if (dist < 18) selectedNode = n;
+            });
+
+            renderDetails();
+        });
+
+        function renderDetails() {
+            const detailsDiv = document.getElementById('node-details');
+            if (!selectedNode) {
+                detailsDiv.innerHTML = '<p style="color:#94a3b8;">Click on any concept node in the graph to view details and links.</p>';
+                return;
+            }
+            detailsDiv.innerHTML = `
+                <div class="node-card">
+                    <span class="badge">${selectedNode.type}</span>
+                    <h3 style="margin:8px 0 4px;font-size:0.95rem;color:var(--accent-cyan);">${selectedNode.label}</h3>
+                    <p style="color:#cbd5e1;margin:4px 0;">${selectedNode.description || 'No description'}</p>
+                    <small style="color:#64748b;">Path: ${selectedNode.path}</small>
+                </div>
+            `;
+        }
+
+        function animate() {
+            ctx.clearRect(0, 0, width, height);
+
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+            ctx.lineWidth = 1.5;
+            graphData.edges.forEach(e => {
+                const src = nodes.find(n => n.id === e.source);
+                const tgt = nodes.find(n => n.id === e.target);
+                if (src && tgt) {
+                    ctx.beginPath();
+                    ctx.moveTo(src.x, src.y);
+                    ctx.lineTo(tgt.x, tgt.y);
+                    ctx.stroke();
+                }
+            });
+
+            nodes.forEach(n => {
+                ctx.beginPath();
+                ctx.arc(n.x, n.y, selectedNode === n ? 12 : 8, 0, Math.PI * 2);
+                ctx.fillStyle = n.type.includes('Spec') ? '#38bdf8' : (n.type.includes('Security') ? '#fb923c' : '#c084fc');
+                ctx.fill();
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '11px sans-serif';
+                ctx.fillText(n.label.substring(0, 24), n.x + 12, n.y + 4);
+            });
+
+            requestAnimationFrame(animate);
+        }
+        animate();
+    </script>
+</body>
+</html>
