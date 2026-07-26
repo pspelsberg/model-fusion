@@ -97,9 +97,10 @@ Model Fusion integrates Google Cloud's **Open Knowledge Format (OKF v0.2)** open
 | **Provenance & Trust** | Opaque log entries made tracking model decision authors difficult. | Explicit frontmatter provenance (`verified_by`, `zones`, `updated_at_slice`, `timestamp`). |
 | **System Visualization** | Plain text terminal logs and folder trees. | **Interactive 2D Knowledge Graph Visualizer** integrated into the Web Dashboard UI. |
 
-### Adaptive Grill-Me AI Security Auditor (5–15 Questions)
+### Adaptive Grill-Me AI Security Auditor (5–15 Questions) & Auto-Slice Generator
 - Asks up to **15 critical questions** covering edge cases, architectural assumptions, race conditions, and boundary validations.
 - **Dynamic Auto-Stop Evaluation:** Starting at question #5, the auditor evaluates after each question whether sufficient clarity exists. If enough context is collected, the interrogation stops automatically.
+- **Automated VSA Feature Slice Decomposition:** With 1 click (`POST /api/grill_me/generate_slices`), the engine synthesizes the interrogation findings and automatically decomposes the application requirements into modular, actionable VSA feature slices, directly writing them to `docs/active_task.md`.
 
 ### Perplexity Sonar Live Threat Research & Contract Audit
 - Powered by Perplexity Sonar models (`sonar-deep-research`, `sonar-reasoning`, `sonar`) via OpenRouter integration.
@@ -226,28 +227,22 @@ docker run -d -p 8000:8000 --name model-fusion-app model-fusion:0.1
 
 | CLI Flag / Script | Description |
 | --- | --- |
-| `python master_harness.py --setup` | Interactive CLI setup wizard for API keys and role mappings |
+| `python master_harness.py --setup` | Interactive CLI setup wizard for API keys, project workspace path, and role mappings |
 | `python master_harness.py --web [--port 8000]` | Starts the Web Command Center Dashboard & REST API server |
+| `python master_harness.py --project-dir <path>` | Target a specific custom project directory on disk for VSA Slices, Specs & Code generation |
 | `python master_harness.py --slice <name>` | Runs the 12-step pipeline for a single specified slice |
 | `python master_harness.py --all` | Sequentially processes all open slices in `docs/active_task.md` |
 | `python master_harness.py --non-interactive` | Executes setup in default non-interactive mode |
 | `python master_harness.py --reset-config` | Deletes `.harness_config.json` and resets system settings |
 | `python3 test_run_demo.py` | Runs autonomous Local LLM code generation, unittest suite creation & verification |
 
-### 4. Running the Local LLM Verification Test Harness
+### 4. Custom Target Project Workspace (`project_dir`)
 
-You can run an autonomous end-to-end code generation and test execution loop using your local GGUF model (`qwen2.5-coder-14b.gguf`):
-
-```bash
-python3 test_run_demo.py
-```
-
-**Workflow executed by `test_run_demo.py`:**
-1. Launches `llama-server` automatically on port 8080 targeting the local GGUF model in `models/`.
-2. Generates a thread-safe `TokenBucketRateLimiter` module with defensive guard clauses into `demo_project/rate_limiter.py`.
-3. Generates a complete `unittest.TestCase` suite with floating-point tolerance into `demo_project/test_rate_limiter.py`.
-4. Executes `python3 -m unittest` to verify all generated unit tests pass (100% PASS rate).
-5. Gracefully stops `llama-server` and outputs real-time token throughput metrics (~29.3 t/s).
+Model Fusion allows you to target any custom project directory on your local filesystem:
+- **Web UI Configuration:** Set your target project path anytime under **Tab 9 (Project Workspace & Cloud API Settings)** or view the active project in the top header bar (`📁 Project: [path]`).
+- **CLI Flag:** Pass `--project-dir /path/to/my-project` when launching `master_harness.py`.
+- **Persistent Configuration:** Saved in `.harness_config.json` under `"project_dir"`.
+- **Dynamic Resolution:** Automatically creates and targets `docs/active_task.md`, `docs/slices/`, `brainstorming.md`, and generated source code inside your specified project directory.
 
 ---
 
@@ -266,19 +261,19 @@ Then open your browser at **http://localhost:8000**.
 4. **CodeUltra Contracts:** Predictive Review Gate Simulator for file classification and security contract rules catalog.
 5. **Hardware & Engines:** Live VRAM memory monitor, VRAM Swap Strategy selector, Hugging Face GGUF Auto-Downloader, and 10 role model configuration grid with Ultra-Thinking toggles.
 6. **LanceDB Memory:** Inspector for `code_state` (Upsert mode) and `lessons_learned` (Append-only mode) tables and context hygiene statistics.
-7. **Grill-Me Auditor:** Interactive security interrogation wizard triggering Gemini 3.6 Flash.
+7. **Grill-Me Auditor:** Interactive security interrogation wizard triggering Gemini 3.6 Flash & 1-Click VSA Feature Slice Decomposition generator.
 8. **Sonar Threat Research:** Perplexity Sonar web research engine and automated `review-contract.md` audit studio.
-9. **API Keys & Settings:** Encrypted local vault key management with key deletion and live API testing for OpenRouter, Gemini, OpenAI, Claude, Mistral, Moonshot, RunPod, Nebius, Scaleway, and Genesis Cloud.
+9. **Project Workspace & API Keys:** Configurable Target Project Directory (`project_dir`) on disk with automatic folder creation, absolute path display, encrypted local vault key management with key deletion and live API testing for OpenRouter, Gemini, OpenAI, Claude, Mistral, Moonshot, RunPod, Nebius, Scaleway, and Genesis Cloud.
 10. **Open Knowledge Graph (OKF v0.2):** Interactive 2D HTML Canvas network visualizer and concept node stats for VSA Specs, Security Contracts, and Anti-Timeline lessons.
 
 ### REST API Reference
 
 #### GET Endpoints
 - `GET /api/csrf` – Returns process-bound 256-Bit CSRF token.
-- `GET /api/status` – Returns system status, VRAM usage metrics, slice progress, and active harness state.
-- `GET /api/slices` – Returns list of active VSA slices from `docs/active_task.md`.
+- `GET /api/status` – Returns system status, VRAM usage metrics, slice progress, configured project directory (`project_dir`, `abs_project_dir`), and active harness state.
+- `GET /api/slices` – Returns list of active VSA slices from `docs/active_task.md` in the target project directory.
 - `GET /api/slice_spec?name=<slice_name>` – Returns content of the generated specification file or live preview.
-- `GET /api/config` – Returns active role-to-model configuration.
+- `GET /api/config` – Returns active role-to-model configuration, `project_dir`, and resolved absolute project workspace path.
 - `GET /api/keys` – Returns secret vault status (masked keys only, zero plaintext exposure).
 - `GET /api/archetypes` – Returns archetype classification rules and CodeUltra security criteria.
 - `GET /api/logs` – Streams real-time execution logs from the Master Harness terminal.
@@ -293,11 +288,12 @@ Then open your browser at **http://localhost:8000**.
 - `POST /api/slices/add` – Adds a new slice entry to `docs/active_task.md`.
 - `POST /api/slices/delete` – Removes a slice entry from `docs/active_task.md` and deletes its spec file.
 - `POST /api/classify_file` – Simulates archetype classification and generates predictive review gates.
-- `POST /api/config` – Saves updated role configuration to `.harness_config.json`.
+- `POST /api/config` – Saves updated role configuration and target project directory (`project_dir`) to `.harness_config.json`.
 - `POST /api/keys` – Encrypts and saves API keys via AES-256-CTR + HMAC to `.harness_secrets.enc`.
 - `POST /api/test_key` – Validates API keys live against provider endpoints with SSRF safety checks.
 - `POST /api/run` – Launches background pipeline execution for a single slice or all open slices.
 - `POST /api/grill_me` – Triggers Gemini 3.6 Flash adaptive security interrogation.
+- `POST /api/grill_me/generate_slices` – Automatically decomposes Grill-Me interrogation insights into VSA feature slices and appends them to `docs/active_task.md`.
 - `POST /api/models/download` – Initiates asynchronous Hugging Face GGUF model download.
 - `POST /api/research_threats` – Executes Perplexity Sonar web research and LLM contract evaluation.
 - `POST /api/apply_contract_update` – Appends proposed threat intelligence rules to `review-contract.md` and LanceDB.

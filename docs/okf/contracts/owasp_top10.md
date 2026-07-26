@@ -3,7 +3,7 @@ type: SecurityRuleSet
 title: OWASP Top 10 (2025 Enforcement)
 description: Hardened web crypto, input sanitization, and SSRF prevention guards.
 resource: "/contracts/owasp_top10.md"
-timestamp: "2026-07-26T11:04:50.428112+00:00"
+timestamp: "2026-07-26T12:30:33.069592+00:00"
 tags: [security, owasp, web-crypto, xss, ssrf]
 ---
 

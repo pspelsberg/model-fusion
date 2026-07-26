@@ -3,7 +3,7 @@ type: SecurityContract
 title: CodeUltra Review Contract (Master)
 description: Single source of truth for Greenfield design gates and Brownfield security audits.
 resource: "/contracts/review_contract.md"
-timestamp: "2026-07-26T11:04:50.428112+00:00"
+timestamp: "2026-07-26T12:30:33.069592+00:00"
 tags: [security, codeultra, contract, owasp]
 modules:
   - "/contracts/owasp_top10.md"

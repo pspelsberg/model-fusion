@@ -21,14 +21,26 @@ from urllib.parse import parse_qs, urlparse
 # Ensure local harness directory is in python path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from harness.config import get_or_create_config, load_config, save_config, PIPELINE_ROLES
+from harness.config import get_or_create_config, load_config, save_config, PIPELINE_ROLES, get_project_dir
 from harness.archetypes import CRITERIA_MAP, ARCHETYPE_RULES, classify_archetype, build_predictive_review_gate
 from harness.crypto_vault import load_encrypted_secrets, save_encrypted_secrets, delete_encrypted_secret
 from harness.llama_runner import LlamaServerRunner
 
-ACTIVE_TASK_PATH = "docs/active_task.md"
-SLICES_DIR = "docs/slices"
 CONFIG_FILE_PATH = ".harness_config.json"
+
+def get_target_project_dir() -> str:
+    """Returns absolute path of configured project directory."""
+    return get_project_dir()
+
+def get_project_task_path() -> str:
+    task_p = os.path.join(get_target_project_dir(), "docs", "active_task.md")
+    os.makedirs(os.path.dirname(task_p), exist_ok=True)
+    return task_p
+
+def get_project_slices_dir() -> str:
+    slices_d = os.path.join(get_target_project_dir(), "docs", "slices")
+    os.makedirs(slices_d, exist_ok=True)
+    return slices_d
 
 # Generate cryptographically secure CSRF Token per server process
 SERVER_CSRF_TOKEN = secrets.token_hex(32)
@@ -463,9 +475,10 @@ def is_rate_limited(ip: str) -> bool:
     return False
 
 def ensure_docs_structure():
-    os.makedirs(SLICES_DIR, exist_ok=True)
-    if not os.path.exists(ACTIVE_TASK_PATH):
-        with open(ACTIVE_TASK_PATH, "w", encoding="utf-8") as f:
+    slices_d = get_project_slices_dir()
+    task_p = get_project_task_path()
+    if not os.path.exists(task_p):
+        with open(task_p, "w", encoding="utf-8") as f:
             f.write(
                 "# Active Development Tasks & Slices\n\n"
                 "## Open Slices\n"
@@ -476,8 +489,10 @@ def ensure_docs_structure():
 def read_active_slices():
     ensure_docs_structure()
     slices = []
-    if os.path.exists(ACTIVE_TASK_PATH):
-        with open(ACTIVE_TASK_PATH, "r", encoding="utf-8") as f:
+    task_p = get_project_task_path()
+    slices_d = get_project_slices_dir()
+    if os.path.exists(task_p):
+        with open(task_p, "r", encoding="utf-8") as f:
             for line in f:
                 line_str = line.strip()
                 if line_str.startswith("- [ ]") or line_str.startswith("- [x]") or line_str.startswith("- [X]"):
@@ -492,7 +507,7 @@ def read_active_slices():
                         s_desc = f"Implementation slice for {s_name}"
                     
                     # Check if spec file exists
-                    spec_exists = os.path.exists(os.path.join(SLICES_DIR, f"{s_name}.md"))
+                    spec_exists = os.path.exists(os.path.join(slices_d, f"{s_name}.md"))
                     
                     slices.append({
                         "name": s_name,
@@ -509,9 +524,10 @@ def validate_slice_name(slice_name: str) -> bool:
     return bool(re.match(r"^[a-zA-Z0-9_-]+$", slice_name))
 
 def update_slice_status(slice_name: str, completed: bool):
-    if not validate_slice_name(slice_name) or not os.path.exists(ACTIVE_TASK_PATH):
+    task_p = get_project_task_path()
+    if not validate_slice_name(slice_name) or not os.path.exists(task_p):
         return False
-    with open(ACTIVE_TASK_PATH, "r", encoding="utf-8") as f:
+    with open(task_p, "r", encoding="utf-8") as f:
         lines = f.readlines()
     
     new_lines = []
@@ -526,7 +542,7 @@ def update_slice_status(slice_name: str, completed: bool):
             new_lines.append(line)
             
     if updated:
-        with open(ACTIVE_TASK_PATH, "w", encoding="utf-8") as f:
+        with open(task_p, "w", encoding="utf-8") as f:
             f.writelines(new_lines)
     return updated
 
@@ -534,14 +550,17 @@ def add_new_slice(slice_name: str, description: str):
     if not validate_slice_name(slice_name):
         raise ValueError("Invalid slice name format! Only alphanumeric characters, dashes, and underscores allowed.")
     ensure_docs_structure()
-    with open(ACTIVE_TASK_PATH, "a", encoding="utf-8") as f:
+    task_p = get_project_task_path()
+    with open(task_p, "a", encoding="utf-8") as f:
         f.write(f"\n- [ ] {slice_name} - {description}")
     return True
 
 def delete_slice(slice_name: str) -> bool:
-    if not validate_slice_name(slice_name) or not os.path.exists(ACTIVE_TASK_PATH):
+    task_p = get_project_task_path()
+    slices_d = get_project_slices_dir()
+    if not validate_slice_name(slice_name) or not os.path.exists(task_p):
         return False
-    with open(ACTIVE_TASK_PATH, "r", encoding="utf-8") as f:
+    with open(task_p, "r", encoding="utf-8") as f:
         lines = f.readlines()
     
     new_lines = []
@@ -562,15 +581,15 @@ def delete_slice(slice_name: str) -> bool:
         new_lines.append(line)
             
     if deleted:
-        with open(ACTIVE_TASK_PATH, "w", encoding="utf-8") as f:
+        with open(task_p, "w", encoding="utf-8") as f:
             f.writelines(new_lines)
             
-        spec_path = os.path.join(SLICES_DIR, f"{slice_name}.md")
+        spec_path = os.path.join(slices_d, f"{slice_name}.md")
         if os.path.exists(spec_path):
             try:
                 os.remove(spec_path)
             except Exception as e:
-                logger.warning(f"Could not remove spec file {spec_path}: {e}")
+                pass
                 
     return deleted
 
@@ -604,7 +623,7 @@ def run_harness_background(slice_name=None, job_id=None):
             HARNESS_STATE["logs"].append(f"[{job_id}] {log_line}")
         return
 
-    cmd = [sys.executable, "master_harness.py"]
+    cmd = [sys.executable, "master_harness.py", "--project-dir", get_target_project_dir()]
     if slice_name:
         cmd.extend(["--slice", slice_name])
     else:
@@ -753,13 +772,15 @@ class ModelFusionAPIHandler(SimpleHTTPRequestHandler):
                     "harness_state": HARNESS_STATE,
                     "slices_summary": {"completed": completed, "total": total},
                     "vram_status": vram_status,
-                    "roles_configured": len(cfg.get("roles", {}))
+                    "roles_configured": len(cfg.get("roles", {})),
+                    "project_dir": cfg.get("project_dir", "."),
+                    "abs_project_dir": get_target_project_dir()
                 })
                 return
 
             elif path == "/api/slices":
                 slices = read_active_slices()
-                self._send_json({"slices": slices})
+                self._send_json({"slices": slices, "project_dir": get_target_project_dir()})
                 return
 
             elif path == "/api/slice_spec":
@@ -767,7 +788,7 @@ class ModelFusionAPIHandler(SimpleHTTPRequestHandler):
                 if not slice_name or not validate_slice_name(slice_name):
                     self._send_error("Invalid or missing slice name parameter 'name'")
                     return
-                spec_path = os.path.join(SLICES_DIR, f"{slice_name}.md")
+                spec_path = os.path.join(get_project_slices_dir(), f"{slice_name}.md")
                 if os.path.exists(spec_path):
                     with open(spec_path, "r", encoding="utf-8") as f:
                         content = f.read()
@@ -812,7 +833,12 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
 
             elif path == "/api/config":
                 cfg = load_config() or get_or_create_config(setup_flag=False)
-                self._send_json({"config": cfg, "roles_def": PIPELINE_ROLES})
+                self._send_json({
+                    "config": cfg,
+                    "roles_def": PIPELINE_ROLES,
+                    "project_dir": cfg.get("project_dir", "."),
+                    "abs_project_dir": get_target_project_dir()
+                })
                 return
 
             elif path == "/api/keys":
@@ -1174,6 +1200,93 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
                 "max_questions_limit": 15,
                 "dynamic_stop_eval": "Started evaluation at Question #5 -> Stopped at Question #7 (Sufficient architectural context established).",
                 "auditor": "Gemini 3.6 Flash (Adaptive Grill-Me Auditor)"
+            })
+            return
+
+        elif path == "/api/grill_me/generate_slices":
+            topic = body.get("topic", "Project Feature").strip()
+            description = body.get("description", "").strip()
+            questions = body.get("questions", [])
+            auto_add = body.get("auto_add", True)
+
+            clean_topic = re.sub(r'[^a-zA-Z0-9]+', '_', topic.lower()).strip('_')
+            if not clean_topic:
+                clean_topic = "feature"
+
+            slices = []
+
+            secrets = load_encrypted_secrets()
+            openrouter_key = secrets.get("OPENROUTER_API_KEY") or os.environ.get("OPENROUTER_API_KEY", "")
+            gemini_key = secrets.get("GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY", "")
+
+            llm_prompt = (
+                f"Project Topic: {topic}\n"
+                f"Description: {description}\n"
+                f"Grill-Me Security Audit Context:\n" + "\n".join(questions) + "\n\n"
+                "Task: Decompose this software project/feature into 3 to 5 modular Vertical Slice Architecture (VSA) feature slices.\n"
+                "Return ONLY a JSON array of objects, where each object has:\n"
+                "- 'name': valid snake_case slice name with two-digit numeric prefix (e.g. '01_database_schema', '02_auth_controller')\n"
+                "- 'description': short 1-sentence description of the slice scope\n"
+                "Do NOT include markdown formatting or extra commentary outside the JSON array."
+            )
+
+            generated_raw = ""
+            if openrouter_key:
+                try:
+                    generated_raw = call_openrouter_direct("google/gemini-3.6-flash-thinking", llm_prompt, "You are a software architect specialising in Vertical Slice Architecture.")
+                except Exception:
+                    pass
+
+            if not generated_raw and gemini_key:
+                try:
+                    from harness.router import CloudAPIRouter
+                    router = CloudAPIRouter()
+                    generated_raw = router.completion(
+                        provider_route="native",
+                        provider_name="gemini",
+                        model_id="gemini-3.6-flash",
+                        api_key_env="GEMINI_API_KEY",
+                        messages=[{"role": "user", "content": llm_prompt}]
+                    )
+                except Exception:
+                    pass
+
+            if generated_raw:
+                try:
+                    match = re.search(r'\[.*\]', generated_raw, re.DOTALL)
+                    if match:
+                        parsed = json.loads(match.group(0))
+                        for item in parsed:
+                            s_name = re.sub(r'[^a-zA-Z0-9_-]+', '_', item.get("name", "")).strip('_')
+                            s_desc = item.get("description", "").strip()
+                            if s_name and s_desc:
+                                slices.append({"name": s_name, "description": s_desc})
+                except Exception:
+                    pass
+
+            if not slices:
+                slices = [
+                    {"name": f"01_{clean_topic[:15]}_schema", "description": f"Core data schema, entities, and repository layer for {topic}"},
+                    {"name": f"02_{clean_topic[:15]}_controller", "description": f"REST API routes, input validation & business logic for {topic}"},
+                    {"name": f"03_{clean_topic[:15]}_security", "description": f"Access control, rate-limiting & session guards for {topic}"},
+                    {"name": f"04_{clean_topic[:15]}_ui", "description": f"Frontend dashboard component & UI integration for {topic}"}
+                ]
+
+            added_count = 0
+            if auto_add:
+                for s in slices:
+                    try:
+                        add_new_slice(s["name"], s["description"])
+                        added_count += 1
+                    except Exception:
+                        pass
+
+            self._send_json({
+                "success": True,
+                "topic": topic,
+                "slices": slices,
+                "auto_added": auto_add,
+                "added_count": added_count
             })
             return
 

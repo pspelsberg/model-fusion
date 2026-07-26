@@ -134,10 +134,22 @@ def save_config(config_data: Dict[str, Any]) -> None:
         json.dump(config_data, f, indent=2, ensure_ascii=False)
     print(f"[*] Configuration successfully saved to '{CONFIG_FILE_PATH}'.")
 
+def get_project_dir(cfg: Optional[Dict[str, Any]] = None) -> str:
+    """Returns absolute path to target project directory, ensuring it exists."""
+    if cfg is None:
+        cfg = load_config() or {}
+    p_dir = cfg.get("project_dir", ".").strip()
+    if not p_dir:
+        p_dir = "."
+    abs_dir = os.path.abspath(os.path.expanduser(p_dir))
+    os.makedirs(abs_dir, exist_ok=True)
+    return abs_dir
+
 def generate_default_config() -> Dict[str, Any]:
     """Generates default config without prompt (useful for non-interactive / testing)."""
     cfg = {
         "language": "en",
+        "project_dir": ".",
         "vram_swap_optimization": "disabled",
         "ultra_thinking": {
             "enabled": False,
@@ -174,7 +186,11 @@ def run_cli_wizard(interactive: bool = True) -> Dict[str, Any]:
     print("=" * 70)
     print("Configure model execution & routing for each pipeline step.\n")
 
-    print("--- VRAM Optimization Settings ---")
+    print("--- Target Project Directory ---")
+    p_dir_input = input("  Target Project Workspace Directory [Default: .]: ").strip()
+    project_dir = p_dir_input if p_dir_input else "."
+
+    print("\n--- VRAM Optimization Settings ---")
     print("  Select VRAM & Local Model Optimization Strategy:")
     print("    [1] Local-First (Default: 100% Local VRAM Hot-Swapping, 0€ Cloud Cost)")
     print("    [2] Hybrid Cloud Routing (Optional: Route heavy reasoning roles to Cloud/RunPod API)")
@@ -196,6 +212,7 @@ def run_cli_wizard(interactive: bool = True) -> Dict[str, Any]:
 
     config_data = {
         "language": "en",
+        "project_dir": project_dir,
         "vram_swap_optimization": vram_swap_opt,
         "ultra_thinking": ut_cfg,
         "roles": {},

@@ -12,34 +12,41 @@ import signal
 import json
 from typing import List, Tuple
 
-from harness.config import get_or_create_config, run_cli_wizard, CONFIG_FILE_PATH
+from harness.config import get_or_create_config, run_cli_wizard, get_project_dir, CONFIG_FILE_PATH
 from harness.pipeline import MasterPipeline
 
-def ensure_workspace_files():
-    """Ensures basic workspace files exist for seamless execution."""
-    os.makedirs("docs/slices", exist_ok=True)
+def ensure_workspace_files(project_dir: str):
+    """Ensures basic workspace files exist in project_dir for seamless execution."""
+    abs_pdir = os.path.abspath(os.path.expanduser(project_dir))
+    slices_d = os.path.join(abs_pdir, "docs", "slices")
+    active_task_p = os.path.join(abs_pdir, "docs", "active_task.md")
+    brainstorm_p = os.path.join(abs_pdir, "brainstorming.md")
+
+    os.makedirs(slices_d, exist_ok=True)
     
-    if not os.path.exists("docs/active_task.md"):
-        with open("docs/active_task.md", "w", encoding="utf-8") as f:
+    if not os.path.exists(active_task_p):
+        with open(active_task_p, "w", encoding="utf-8") as f:
             f.write(
                 "# Active Development Tasks & Slices\n\n"
                 "## Open Slices\n"
                 "- [ ] 01_user_auth - User authentication and session management slice\n"
                 "- [ ] 02_data_ingestion - Secure data ingestion controller & DB repository slice\n"
             )
-        print("[*] Created initial 'docs/active_task.md'.")
+        print(f"[*] Created initial '{active_task_p}'.")
 
-    if not os.path.exists("brainstorming.md"):
-        with open("brainstorming.md", "w", encoding="utf-8") as f:
+    if not os.path.exists(brainstorm_p):
+        with open(brainstorm_p, "w", encoding="utf-8") as f:
             f.write(
                 "# Brainstorming Notes\n\n"
                 "Focus on building high-performance, secure TypeScript modules following "
                 "Vertical Slice Architecture and strict OWASP/CWE contract rules.\n"
             )
-        print("[*] Created initial 'brainstorming.md'.")
+        print(f"[*] Created initial '{brainstorm_p}'.")
 
-def parse_active_slices(active_task_path: str = "docs/active_task.md") -> List[Tuple[str, str]]:
-    """Parses uncompleted slices (- [ ] slice_name - description) from active_task.md."""
+def parse_active_slices(project_dir: str) -> List[Tuple[str, str]]:
+    """Parses uncompleted slices (- [ ] slice_name - description) from active_task.md in project_dir."""
+    abs_pdir = os.path.abspath(os.path.expanduser(project_dir))
+    active_task_path = os.path.join(abs_pdir, "docs", "active_task.md")
     slices = []
     if not os.path.exists(active_task_path):
         return slices
@@ -64,6 +71,7 @@ def main():
     parser.add_argument("--setup", action="store_true", help="Launch interactive CLI setup wizard")
     parser.add_argument("--web", action="store_true", help="Launch Model Fusion Command Center Web UI & API Server")
     parser.add_argument("--port", type=int, default=8000, help="Port for Web UI (default: 8000)")
+    parser.add_argument("--project-dir", type=str, help="Target project workspace folder path")
     parser.add_argument("--slice", type=str, help="Specify a single slice name to process")
     parser.add_argument("--all", action="store_true", help="Process all open slices in docs/active_task.md")
     parser.add_argument("--non-interactive", action="store_true", help="Run setup in non-interactive default mode")
@@ -71,7 +79,17 @@ def main():
 
     args = parser.parse_args()
 
-    ensure_workspace_files()
+    # Load or setup configuration
+    if args.setup:
+        config = run_cli_wizard(interactive=not args.non_interactive)
+    else:
+        config = get_or_create_config(setup_flag=False)
+
+    if args.project_dir:
+        config["project_dir"] = args.project_dir
+
+    p_dir = config.get("project_dir", ".")
+    ensure_workspace_files(p_dir)
 
     if args.web:
         from server import run_server
@@ -81,12 +99,6 @@ def main():
     if args.reset_config and os.path.exists(CONFIG_FILE_PATH):
         os.remove(CONFIG_FILE_PATH)
         print(f"[*] Removed {CONFIG_FILE_PATH}.")
-
-    # Load or setup configuration
-    if args.setup:
-        config = run_cli_wizard(interactive=not args.non_interactive)
-    else:
-        config = get_or_create_config(setup_flag=False)
 
     pipeline = MasterPipeline(config)
 

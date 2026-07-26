@@ -3,7 +3,7 @@ type: SecurityRuleSet
 title: CWE Vulnerability & File DoS Guards
 description: Memory bounds, safe path traversal, and anti-deadlock thread locks.
 resource: "/contracts/cwe_guards.md"
-timestamp: "2026-07-26T11:04:50.428112+00:00"
+timestamp: "2026-07-26T12:30:33.069592+00:00"
 tags: [security, cwe, path-traversal, dos, thread-safety]
 ---
 

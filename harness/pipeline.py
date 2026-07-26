@@ -22,9 +22,19 @@ class MasterPipeline:
     def __init__(self, config: Dict[str, Any]):
         self.config = config
         self.roles_cfg = config.get("roles", {})
+        self.project_dir = os.path.abspath(os.path.expanduser(config.get("project_dir", ".")))
+        os.makedirs(self.project_dir, exist_ok=True)
         self.cloud_router = CloudAPIRouter()
         self.llama_runner = LlamaServerRunner()
         self.memory = AntiTimelineMemory()
+
+    def get_path(self, rel_path: str) -> str:
+        """Resolves relative file or folder path against configured project_dir."""
+        p = os.path.join(self.project_dir, rel_path)
+        parent = os.path.dirname(p)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        return p
 
     def _raw_dispatch_model(self, role_id: str, messages: List[Dict[str, str]], system_prompt: Optional[str] = None) -> str:
         """

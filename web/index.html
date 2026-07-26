@@ -52,6 +52,11 @@
         <span class="pill-value" id="val-slices">0 / 2 Done</span>
       </div>
 
+      <div class="metric-pill" id="pill-project-dir" title="Active Target Project Workspace Folder">
+        <span class="pill-label">📁 Project:</span>
+        <span class="pill-value" id="val-project-dir" style="color:var(--accent-cyan);font-family:var(--font-mono);font-size:0.8rem;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">./</span>
+      </div>
+
       <div class="metric-pill" id="pill-lang">
         <span class="pill-label">LLM Response Language:</span>
         <select id="select-global-lang" class="form-select" style="padding:2px 8px;font-size:0.8rem;height:26px;border:1px solid var(--border-color);background:var(--bg-surface);color:var(--accent-cyan);font-weight:600;border-radius:4px;cursor:pointer;">
@@ -76,18 +81,40 @@
     <nav class="app-sidebar">
       <div class="sidebar-section-title">COMMAND CENTER</div>
       <ul class="nav-menu">
-        <li class="nav-item active" data-tab="pipeline">
+        <li class="nav-item active" data-tab="grillme">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
           </svg>
-          <span>12-Step Pipeline</span>
-          <span class="nav-badge pulse">LIVE</span>
+          <span>Grill-Me Auditor</span>
         </li>
         <li class="nav-item" data-tab="slices">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
           </svg>
           <span>VSA Slice Manager</span>
+        </li>
+        <li class="nav-item" data-tab="pipeline">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+          </svg>
+          <span>12-Step Pipeline</span>
+        </li>
+        <li class="nav-item" data-tab="research">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+          </svg>
+          <span>Sonar Threat Research</span>
+        </li>
+        <li class="nav-item" data-tab="okf">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+            <circle cx="12" cy="10" r="2"></circle>
+            <path d="M12 12v4"></path>
+          </svg>
+          <span>Knowledge Graph</span>
         </li>
         <li class="nav-item" data-tab="matrix">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -96,6 +123,12 @@
             <line x1="9" y1="21" x2="9" y2="9"></line>
           </svg>
           <span>3-Zone Matrix Spec</span>
+        </li>
+        <li class="nav-item" data-tab="memory">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+          </svg>
+          <span>LanceDB Memory</span>
         </li>
         <li class="nav-item" data-tab="codeultra">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -112,42 +145,12 @@
           </svg>
           <span>Hardware & Engines</span>
         </li>
-        <li class="nav-item" data-tab="memory">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
-          </svg>
-          <span>LanceDB Memory</span>
-        </li>
-        <li class="nav-item" data-tab="grillme">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-          </svg>
-          <span>Grill-Me Auditor</span>
-        </li>
-        <li class="nav-item" data-tab="research">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="8" x2="12" y2="12"></line>
-            <line x1="12" y1="16" x2="12.01" y2="16"></line>
-          </svg>
-          <span>Sonar Threat Research</span>
-        </li>
         <li class="nav-item" data-tab="apikeys">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 2l-2 2m-2-2l2 2m7 0a9 9 0 11-18 0 9 9 0 0118 0z"></path>
             <circle cx="7.5" cy="7.5" r=".5" fill="currentColor"></circle>
           </svg>
-          <span>API Keys & Provider Settings</span>
-        </li>
-        <li class="nav-item" data-tab="okf">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-            <circle cx="12" cy="10" r="2"></circle>
-            <path d="M12 12v4"></path>
-          </svg>
-          <span>Open Knowledge Graph</span>
-          <span class="nav-badge" style="background:var(--accent-purple);color:#fff;">OKF v0.2</span>
+          <span>Settings & API Keys</span>
         </li>
       </ul>
 
@@ -162,8 +165,8 @@
     <!-- Content Workspace -->
     <main class="app-content">
 
-      <!-- TAB 1: 12-STEP PIPELINE -->
-      <section id="tab-pipeline" class="tab-pane active">
+      <!-- TAB 3: 12-STEP PIPELINE -->
+      <section id="tab-pipeline" class="tab-pane">
         <div class="pane-header">
           <div>
             <h2>Double Model Fusion — 12-Step Workflow</h2>
@@ -622,34 +625,36 @@
         </div>
       </section>
 
-      <!-- TAB 7: GRILL-ME AUDITOR -->
-      <section id="tab-grillme" class="tab-pane">
+      <!-- TAB 1: GRILL-ME AUDITOR -->
+      <section id="tab-grillme" class="tab-pane active">
         <div class="pane-header">
           <div>
             <h2>Grill-Me AI Security Auditor</h2>
-            <p>Interactive interrogation mode powered by Gemini 3.6 Flash before slice implementation.</p>
+            <p>Interaktiver Anforderungs- & Sicherheitscheck (Gemini 3.6 Flash) vor der Implementierung.</p>
           </div>
         </div>
 
         <div class="grill-layout">
           <div class="grill-input-card">
-            <h3>Start Grill-Me Interrogation</h3>
+            <h3>1. Projekt- & Feature-Idee eingeben</h3>
             <div class="form-group">
-              <label>Target Slice / Feature</label>
-              <input type="text" id="grill-topic" class="form-input" value="01_user_auth">
+              <label>Projektname oder Feature-Titel</label>
+              <input type="text" id="grill-topic" class="form-input" value="" placeholder="z. B. Mein_Neues_Projekt">
             </div>
             <div class="form-group">
-              <label>Slice Description & Assumptions</label>
-              <textarea id="grill-desc" class="form-textarea" rows="4">User authentication and session management slice with Argon2id and JWT cookies.</textarea>
+              <label>Beschreibung & Anforderungswünsche</label>
+              <textarea id="grill-desc" class="form-textarea" rows="4" placeholder="Beschreibe kurz, was dein Projekt können soll (z. B. Web-App für Aufgabenverwaltung mit Login & Datenbank)..."></textarea>
             </div>
-            <button id="btn-run-grill" class="btn btn-primary w-full">Ask Uncomfortable Questions</button>
+            <button id="btn-run-grill" class="btn btn-primary w-full">🔍 Anforderungs- & Sicherheitsfragen generieren</button>
           </div>
 
           <div class="grill-questions-card">
-            <h3>Auditor Questions Output</h3>
+            <h3>2. KI-Sicherheitsfragen & Erkenntnisse</h3>
             <div id="grill-questions-box" class="grill-box">
-              <p class="placeholder-text">Enter feature details and click "Ask Uncomfortable Questions" to trigger Gemini Grill-Me interrogation.</p>
+              <p class="placeholder-text">Gib links deinen Projektnamen & Beschreibung ein und klicke auf "Anforderungs- & Sicherheitsfragen generieren".</p>
             </div>
+            <button id="btn-generate-slices-grill" class="btn btn-secondary w-full" style="margin-top: 14px; display: none;">✨ Slices automatisch aus Idee generieren & zu Aufgaben hinzufügen</button>
+            <div id="grill-slices-result-box" style="margin-top: 12px;"></div>
           </div>
         </div>
       </section>
@@ -700,10 +705,36 @@
       <section id="tab-apikeys" class="tab-pane">
         <div class="pane-header">
           <div>
-            <h2>Cloud API Keys & Provider Settings</h2>
-            <p>Configure OpenRouter and Native Cloud API Keys for Gemini, Anthropic, OpenAI, Mistral & Moonshot.</p>
+            <h2>Project Workspace & Cloud API Settings</h2>
+            <p>Konfiguriere den Ziel-Projektordner auf deiner Festplatte sowie Cloud API Keys.</p>
           </div>
           <button id="btn-save-apikeys" class="btn btn-primary">Save API Keys (.env)</button>
+        </div>
+
+        <!-- Target Project Directory Card -->
+        <div class="key-card highlight-card" style="margin-bottom: 24px; width: 100%;">
+          <div class="key-card-header">
+            <div class="key-brand">
+              <h3 style="display:flex;align-items:center;gap:8px;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                </svg>
+                Ziel-Projektordner (Festplatten-Pfad)
+              </h3>
+            </div>
+            <span id="badge-project-dir" class="key-status-badge badge-active">Aktiv</span>
+          </div>
+          <p class="key-desc">Gib hier den Pfad auf deiner Festplatte an, in dem Model Fusion dein neues Projekt (Code, Specs, Active Tasks) erstellen und verwalten soll.</p>
+          <div class="form-group">
+            <label>PROJECT_DIRECTORY_PATH</label>
+            <div class="input-with-button">
+              <input type="text" id="input-project-dir" class="form-input" placeholder="/home/user/coding/mein-neues-projekt oder ./mein-projekt" style="font-family:var(--font-mono);">
+              <button id="btn-save-project-dir" class="btn btn-primary">Ordner festlegen & erstellen</button>
+            </div>
+            <div id="project-dir-status" style="margin-top:8px;font-size:0.85rem;color:var(--text-muted);">
+              Absoluter Pfad: <span id="val-abs-project-dir" style="color:var(--accent-cyan);font-weight:600;">-</span>
+            </div>
+          </div>
         </div>
 
         <div class="api-keys-grid">
@@ -721,7 +752,6 @@
               <label>OPENROUTER_API_KEY</label>
               <div class="input-with-button">
                 <input type="password" id="key-openrouter" class="form-input" placeholder="sk-or-v1-...">
-                <button class="btn btn-secondary btn-test-key" data-provider="openrouter">Test Key</button>
                 <button class="btn btn-danger btn-delete-key" data-provider="openrouter" title="API Key löschen">Löschen</button>
               </div>
             </div>
@@ -740,7 +770,6 @@
               <label>GEMINI_API_KEY</label>
               <div class="input-with-button">
                 <input type="password" id="key-gemini" class="form-input" placeholder="AIzaSy...">
-                <button class="btn btn-secondary btn-test-key" data-provider="gemini">Test Key</button>
                 <button class="btn btn-danger btn-delete-key" data-provider="gemini" title="API Key löschen">Löschen</button>
               </div>
             </div>
@@ -759,7 +788,6 @@
               <label>ANTHROPIC_API_KEY</label>
               <div class="input-with-button">
                 <input type="password" id="key-anthropic" class="form-input" placeholder="sk-ant-...">
-                <button class="btn btn-secondary btn-test-key" data-provider="anthropic">Test Key</button>
                 <button class="btn btn-danger btn-delete-key" data-provider="anthropic" title="API Key löschen">Löschen</button>
               </div>
             </div>
@@ -778,7 +806,6 @@
               <label>OPENAI_API_KEY</label>
               <div class="input-with-button">
                 <input type="password" id="key-openai" class="form-input" placeholder="sk-proj-...">
-                <button class="btn btn-secondary btn-test-key" data-provider="openai">Test Key</button>
                 <button class="btn btn-danger btn-delete-key" data-provider="openai" title="API Key löschen">Löschen</button>
               </div>
             </div>
@@ -797,7 +824,6 @@
               <label>MISTRAL_API_KEY</label>
               <div class="input-with-button">
                 <input type="password" id="key-mistral" class="form-input" placeholder="mistral-...">
-                <button class="btn btn-secondary btn-test-key" data-provider="mistral">Test Key</button>
                 <button class="btn btn-danger btn-delete-key" data-provider="mistral" title="API Key löschen">Löschen</button>
               </div>
             </div>
@@ -816,14 +842,13 @@
               <label>MOONSHOT_API_KEY</label>
               <div class="input-with-button">
                 <input type="password" id="key-moonshot" class="form-input" placeholder="sk-...">
-                <button class="btn btn-secondary btn-test-key" data-provider="moonshot">Test Key</button>
                 <button class="btn btn-danger btn-delete-key" data-provider="moonshot" title="API Key löschen">Löschen</button>
               </div>
             </div>
           </div>
 
           <!-- RunPod Hosted Model Card -->
-          <div class="key-card highlight-card">
+          <div class="key-card">
             <div class="key-card-header">
               <div class="key-brand">
                 <h3>RunPod Hosted Model (Serverless / Pod)</h3>
@@ -835,7 +860,6 @@
               <label>RUNPOD_API_KEY</label>
               <div class="input-with-button">
                 <input type="password" id="key-runpod" class="form-input" placeholder="rpd_...">
-                <button class="btn btn-secondary btn-test-key" data-provider="runpod">Test Key</button>
                 <button class="btn btn-danger btn-delete-key" data-provider="runpod" title="API Key löschen">Löschen</button>
               </div>
             </div>
@@ -846,7 +870,7 @@
           </div>
 
           <!-- Nebius AI Studio Card (EU / DSGVO) -->
-          <div class="key-card highlight-card" style="border-left: 4px solid #10b981;">
+          <div class="key-card">
             <div class="key-card-header">
               <div class="key-brand">
                 <h3>🇪🇺 Nebius AI Studio (EU / DSGVO)</h3>
@@ -858,7 +882,6 @@
               <label>NEBIUS_API_KEY</label>
               <div class="input-with-button">
                 <input type="password" id="key-nebius" class="form-input" placeholder="nebius_...">
-                <button class="btn btn-secondary btn-test-key" data-provider="nebius">Test Key</button>
                 <button class="btn btn-danger btn-delete-key" data-provider="nebius" title="API Key löschen">Löschen</button>
               </div>
             </div>
@@ -869,7 +892,7 @@
           </div>
 
           <!-- Scaleway AI Card (EU / DSGVO) -->
-          <div class="key-card highlight-card" style="border-left: 4px solid #10b981;">
+          <div class="key-card">
             <div class="key-card-header">
               <div class="key-brand">
                 <h3>🇪🇺 Scaleway AI (EU / DSGVO)</h3>
@@ -881,7 +904,6 @@
               <label>SCALEWAY_API_KEY</label>
               <div class="input-with-button">
                 <input type="password" id="key-scaleway" class="form-input" placeholder="scw_...">
-                <button class="btn btn-secondary btn-test-key" data-provider="scaleway">Test Key</button>
                 <button class="btn btn-danger btn-delete-key" data-provider="scaleway" title="API Key löschen">Löschen</button>
               </div>
             </div>
@@ -892,7 +914,7 @@
           </div>
 
           <!-- Genesis Cloud Card (EU / DSGVO) -->
-          <div class="key-card highlight-card" style="border-left: 4px solid #10b981;">
+          <div class="key-card">
             <div class="key-card-header">
               <div class="key-brand">
                 <h3>🇪🇺 Genesis Cloud (EU / DSGVO)</h3>
@@ -904,7 +926,6 @@
               <label>GENESIS_CLOUD_API_KEY</label>
               <div class="input-with-button">
                 <input type="password" id="key-genesis_cloud" class="form-input" placeholder="gc_...">
-                <button class="btn btn-secondary btn-test-key" data-provider="genesis_cloud">Test Key</button>
                 <button class="btn btn-danger btn-delete-key" data-provider="genesis_cloud" title="API Key löschen">Löschen</button>
               </div>
             </div>

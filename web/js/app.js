@@ -231,6 +231,15 @@ async function fetchConfig() {
     if (langSelect && data.config && data.config.language) {
       langSelect.value = data.config.language;
     }
+
+    const pDirInput = document.getElementById("input-project-dir");
+    const pDirHeader = document.getElementById("val-project-dir");
+    const pDirAbs = document.getElementById("val-abs-project-dir");
+
+    const activePdir = (data.config && data.config.project_dir) ? data.config.project_dir : ".";
+    if (pDirInput) pDirInput.value = activePdir;
+    if (pDirHeader) pDirHeader.textContent = activePdir;
+    if (pDirAbs) pDirAbs.textContent = data.abs_project_dir || activePdir;
   } catch (err) {
     console.error("Config fetch failed:", err);
   }
@@ -241,6 +250,24 @@ function initEvents() {
   // Global Run Button
   document.getElementById("btn-global-run")?.addEventListener("click", () => {
     runSlice(null);
+  });
+
+  // Project Directory Save Listener
+  document.getElementById("btn-save-project-dir")?.addEventListener("click", async () => {
+    const inputEl = document.getElementById("input-project-dir");
+    const newDir = inputEl ? inputEl.value.trim() : ".";
+    if (!state.config) state.config = {};
+    state.config.project_dir = newDir || ".";
+    try {
+      const res = await postApi("/api/config", { config: state.config });
+      if (res.ok) {
+        alert(`Ziel-Projektordner erfolgreich auf '${newDir}' festgelegt.`);
+        await fetchConfig();
+        await fetchSlices();
+      }
+    } catch (err) {
+      alert("Fehler beim Speichern des Projektordners: " + err);
+    }
   });
 
   // HuggingFace Model Downloader Listener
@@ -301,6 +328,7 @@ function initEvents() {
 
   // Grill-Me Run
   document.getElementById("btn-run-grill")?.addEventListener("click", runGrillMe);
+  document.getElementById("btn-generate-slices-grill")?.addEventListener("click", generateSlicesFromGrill);
 
   // Sonar Threat Research Run
   document.getElementById("btn-run-research")?.addEventListener("click", runThreatResearch);
@@ -991,18 +1019,31 @@ async function renderMemoryTab() {
   }
 }
 
+let latestGrillData = null;
+
 // Grill-Me Auditor
 async function runGrillMe() {
   const topic = document.getElementById("grill-topic").value.trim();
   const desc = document.getElementById("grill-desc").value.trim();
   const box = document.getElementById("grill-questions-box");
+  const genBtn = document.getElementById("btn-generate-slices-grill");
+  const resBox = document.getElementById("grill-slices-result-box");
 
-  if (!box) return;
+  if (genBtn) genBtn.style.display = "none";
+  if (resBox) resBox.innerHTML = "";
+
+  if (!topic && !desc) {
+    box.innerHTML = `<p style="color:var(--accent-amber);padding:10px;background:rgba(245,158,11,0.1);border-radius:6px;">⚠️ Bitte gib links einen Projektnamen oder eine kurze Beschreibung deiner Anwendung ein.</p>`;
+    return;
+  }
+
   box.innerHTML = `<p style="color:var(--accent-cyan);">Generating Grill-Me questions with Gemini 3.6 Flash...</p>`;
 
   try {
     const res = await postApi("/api/grill_me", { topic, description: desc });
     const data = await res.json();
+    latestGrillData = data;
+
     box.innerHTML = `
       <div style="font-weight:700;color:var(--accent-emerald);margin-bottom:8px;">
         Auditor: ${escapeHtml(data.auditor)}
@@ -1012,8 +1053,51 @@ async function runGrillMe() {
         ${data.questions.map(q => `<div style="background:var(--bg-surface);padding:10px;border-radius:6px;border-left:3px solid var(--accent-amber);">${escapeHtml(q)}</div>`).join('')}
       </div>
     `;
+
+    if (genBtn) genBtn.style.display = "block";
   } catch (err) {
     box.innerHTML = `<p style="color:var(--accent-rose);">Failed to execute Grill-Me interrogation.</p>`;
+  }
+}
+
+async function generateSlicesFromGrill() {
+  const topic = document.getElementById("grill-topic").value.trim();
+  const desc = document.getElementById("grill-desc").value.trim();
+  const resBox = document.getElementById("grill-slices-result-box");
+  const btn = document.getElementById("btn-generate-slices-grill");
+
+  if (!resBox) return;
+  resBox.innerHTML = `<p style="color:var(--accent-cyan);">Decomposing Grill-Me insights into VSA feature slices...</p>`;
+  if (btn) btn.disabled = true;
+
+  try {
+    const questions = latestGrillData ? latestGrillData.questions : [];
+    const res = await postApi("/api/grill_me/generate_slices", {
+      topic,
+      description: desc,
+      questions: questions,
+      auto_add: true
+    });
+    const data = await res.json();
+    if (data.success && data.slices) {
+      resBox.innerHTML = `
+        <div style="background:rgba(16,185,129,0.1);border:1px solid var(--accent-emerald);padding:12px;border-radius:6px;">
+          <div style="font-weight:700;color:var(--accent-emerald);margin-bottom:8px;">
+            ✨ Auto-Generated & Added ${data.added_count} Slices to Active Tasks!
+          </div>
+          <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;">
+            ${data.slices.map(s => `<li><code style="color:var(--accent-cyan);">${escapeHtml(s.name)}</code> - ${escapeHtml(s.description)}</li>`).join('')}
+          </ul>
+        </div>
+      `;
+      fetchSlices();
+    } else {
+      resBox.innerHTML = `<p style="color:var(--accent-rose);">Failed to generate slices.</p>`;
+    }
+  } catch (err) {
+    resBox.innerHTML = `<p style="color:var(--accent-rose);">Error generating slices from Grill-Me.</p>`;
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
