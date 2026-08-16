@@ -3,18 +3,27 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "test": "vitest run"
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "audit": "npm audit --omit=dev"
   },
   "devDependencies": {
-    "vitest": "^1.6.0"
+    "@types/express": "5.0.3",
+    "@types/node": "24.3.0",
+    "typescript": "5.9.2",
+    "vitest": "4.1.10"
   },
   "dependencies": {
-    "@nestjs/testing": "*",
-    "@nestjs/typeorm": "*",
-    "class-validator": "*",
-    "@nestjs/passport": "*",
-    "typeorm": "*",
-    "zod": "*",
-    "@nestjs/common": "*"
+    "@nestjs/common": "11.1.28",
+    "@nestjs/core": "11.1.28",
+    "@nestjs/passport": "11.0.5",
+    "@nestjs/platform-express": "11.1.28",
+    "@nestjs/testing": "11.1.28",
+    "@nestjs/typeorm": "11.0.3",
+    "class-validator": "0.15.1",
+    "express": "5.1.0",
+    "pg": "8.16.3",
+    "typeorm": "1.1.0",
+    "zod": "4.4.3"
   }
 }

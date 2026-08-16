@@ -12,7 +12,12 @@ import json
 import urllib.request
 import urllib.error
 import threading
+from urllib.parse import urlparse
 from typing import List, Dict, Any, Optional
+
+MAX_MODEL_DOWNLOAD_BYTES = 8 * 1024 * 1024 * 1024
+MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+MODEL_DIRECTORY = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", "models"))
 
 class LlamaServerRunner:
     # Class-level GPU Lock shared across all pipeline instances & threads for single local GPU VRAM safety
@@ -45,11 +50,24 @@ class LlamaServerRunner:
         "llama-3.1-8b-instruct.gguf": "https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf",
     }
 
+    @staticmethod
+    def _validated_model_path(gguf_path: str) -> str:
+        resolved_path = os.path.realpath(os.path.abspath(gguf_path))
+        try:
+            if os.path.commonpath([resolved_path, MODEL_DIRECTORY]) != MODEL_DIRECTORY:
+                raise ValueError("Local model path must be inside the harness models directory")
+        except (OSError, ValueError) as exc:
+            raise ValueError("Unsafe local model path") from exc
+        if not os.path.basename(resolved_path).lower().endswith('.gguf'):
+            raise ValueError("Unsafe GGUF model filename")
+        return resolved_path
+
     def download_model(self, gguf_path: str, download_url: Optional[str] = None) -> str:
         """
         Downloads a missing GGUF model file automatically with real-time progress output.
-        Returns the resolved local path of the downloaded GGUF file.
+        Returns the resolved local path of the downloaded model.
         """
+        gguf_path = self._validated_model_path(gguf_path)
         filename = os.path.basename(gguf_path)
         url = download_url or self.KNOWN_MODEL_URLS.get(filename.lower())
 
@@ -66,6 +84,11 @@ class LlamaServerRunner:
                 f"Auto-downloadable models: {list(self.KNOWN_MODEL_URLS.keys())}. "
                 "Please download the model manually or specify a custom download URL."
             )
+        parsed_url = urlparse(url)
+        if parsed_url.scheme != "https" or parsed_url.hostname != "huggingface.co" or parsed_url.username or parsed_url.password:
+            raise ValueError("Model downloads are restricted to HTTPS Hugging Face URLs")
+        if not filename.lower().endswith(".gguf") or os.path.basename(filename) != filename:
+            raise ValueError("Unsafe GGUF model filename")
 
         target_dir = os.path.dirname(gguf_path)
         if target_dir:
@@ -94,8 +117,10 @@ class LlamaServerRunner:
                 url,
                 headers={"User-Agent": "Mozilla/5.0 (ModelFusion/1.0 Harness)"}
             )
-            with urllib.request.urlopen(req) as response:
+            with urllib.request.urlopen(req, timeout=30) as response:
                 total_size = int(response.headers.get("content-length", 0))
+                if total_size and total_size > MAX_MODEL_DOWNLOAD_BYTES:
+                    raise ValueError("Model exceeds configured download size limit")
                 block_size = 1024 * 1024  # 1 MB chunks
                 downloaded = 0
                 start_time = time.time()
@@ -105,8 +130,10 @@ class LlamaServerRunner:
                         chunk = response.read(block_size)
                         if not chunk:
                             break
-                        out_file.write(chunk)
                         downloaded += len(chunk)
+                        if downloaded > MAX_MODEL_DOWNLOAD_BYTES:
+                            raise ValueError("Model exceeds configured download size limit")
+                        out_file.write(chunk)
 
                         elapsed = max(time.time() - start_time, 0.1)
                         speed_mb = (downloaded / (1024 * 1024)) / elapsed
@@ -126,6 +153,9 @@ class LlamaServerRunner:
                         sys.stdout.flush()
 
             print("\n[OK] Download complete! Finalizing file...")
+            with open(temp_path, "rb") as model_file:
+                if model_file.read(4) != b"GGUF":
+                    raise ValueError("Downloaded file is not a GGUF model")
             os.replace(temp_path, gguf_path)
             print(f"[OK] Model successfully verified and saved to '{gguf_path}'.\n")
             return gguf_path
@@ -144,6 +174,7 @@ class LlamaServerRunner:
         Performs Dynamic VRAM Swapping if a different model is currently loaded.
         Automatically downloads missing GGUF models from Hugging Face if needed.
         """
+        gguf_path = self._validated_model_path(gguf_path)
         if not os.path.exists(gguf_path):
             gguf_path = self.download_model(gguf_path, download_url=download_url)
 
@@ -288,7 +319,10 @@ class LlamaServerRunner:
                 req = urllib.request.Request(url, data=data_bytes, headers=headers, method="POST")
 
                 with urllib.request.urlopen(req, timeout=180) as resp:
-                    resp_data = json.loads(resp.read().decode("utf-8"))
+                    response_bytes = resp.read(MAX_RESPONSE_BYTES + 1)
+                    if len(response_bytes) > MAX_RESPONSE_BYTES:
+                        raise ValueError("Model response exceeds size limit")
+                    resp_data = json.loads(response_bytes.decode("utf-8"))
                     return resp_data["choices"][0]["message"]["content"]
         finally:
             with LlamaServerRunner._queue_count_lock:

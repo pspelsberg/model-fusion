@@ -469,7 +469,7 @@ def generate_okf_visualizer_html() -> str:
     Generates a standalone, zero-dependency HTML interactive graph visualizer.
     """
     graph_data = get_okf_graph_data()
-    graph_json = json.dumps(graph_data)
+    graph_json = json.dumps(graph_data).replace("</", "<\\/").replace("<", "\\u003c")
 
     html_template = """<!DOCTYPE html>
 <html lang="en">
@@ -554,6 +554,16 @@ def generate_okf_visualizer_html() -> str:
     </div>
 
     <script>
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
         const graphData = {GRAPH_JSON};
         const canvas = document.getElementById('graphCanvas');
         const ctx = canvas.getContext('2d');
@@ -567,8 +577,8 @@ def generate_okf_visualizer_html() -> str:
         resize();
 
         document.getElementById('graph-stats').innerHTML = `
-            <strong>Nodes:</strong> ${graphData.total_nodes}<br>
-            <strong>Edges:</strong> ${graphData.total_edges}<br>
+            <strong>Nodes:</strong> ${escapeHtml(graphData.total_nodes)}<br>
+            <strong>Edges:</strong> ${escapeHtml(graphData.total_edges)}<br>
             <strong>Standard:</strong> OKF v0.2
         `;
 
@@ -603,10 +613,10 @@ def generate_okf_visualizer_html() -> str:
             }
             detailsDiv.innerHTML = `
                 <div class="node-card">
-                    <span class="badge">${selectedNode.type}</span>
-                    <h3 style="margin:8px 0 4px;font-size:0.95rem;color:var(--accent-cyan);">${selectedNode.label}</h3>
-                    <p style="color:#cbd5e1;margin:4px 0;">${selectedNode.description || 'No description'}</p>
-                    <small style="color:#64748b;">Path: ${selectedNode.path}</small>
+                    <span class="badge">${escapeHtml(selectedNode.type)}</span>
+                    <h3 style="margin:8px 0 4px;font-size:0.95rem;color:var(--accent-cyan);">${escapeHtml(selectedNode.label)}</h3>
+                    <p style="color:#cbd5e1;margin:4px 0;">${escapeHtml(selectedNode.description || 'No description')}</p>
+                    <small style="color:#64748b;">Path: ${escapeHtml(selectedNode.path)}</small>
                 </div>
             `;
         }

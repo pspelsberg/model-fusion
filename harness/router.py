@@ -8,7 +8,23 @@ import json
 import time
 import urllib.request
 import urllib.error
+from urllib.parse import urlparse
 from typing import List, Dict, Any, Optional
+
+MAX_UPSTREAM_RESPONSE_BYTES = 8 * 1024 * 1024
+ALLOWED_API_HOSTS = {"openrouter.ai", "api.openai.com", "api.mistral.ai", "api.moonshot.cn", "api.anthropic.com", "generativelanguage.googleapis.com", "api.runpod.ai", "api.studio.nebius.ai", "api.scaleway.com", "api.genesiscloud.com"}
+ALLOWED_API_KEY_ENVS = {
+    "OPENROUTER_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY",
+    "MISTRAL_API_KEY", "MOONSHOT_API_KEY", "RUNPOD_API_KEY", "GENESIS_CLOUD_API_KEY",
+    "NEBIUS_API_KEY", "SCALEWAY_API_KEY",
+}
+PROVIDER_KEY_ENVS = {
+    "openrouter": "OPENROUTER_API_KEY", "runpod": "RUNPOD_API_KEY", "gemini": "GEMINI_API_KEY",
+    "anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "mistral": "MISTRAL_API_KEY",
+    "moonshot": "MOONSHOT_API_KEY", "genesis": "GENESIS_CLOUD_API_KEY", "genesis_cloud": "GENESIS_CLOUD_API_KEY",
+    "nebius": "NEBIUS_API_KEY", "nebius_ai": "NEBIUS_API_KEY", "scaleway": "SCALEWAY_API_KEY",
+    "scaleway_ai": "SCALEWAY_API_KEY",
+}
 
 NATIVE_ENDPOINTS = {
     "openai": "https://api.openai.com/v1/chat/completions",
@@ -35,6 +51,10 @@ class CloudAPIRouter:
         """
         Dispatches chat completion request to Cloud API provider and returns text response.
         """
+        provider_name = provider_name.lower()
+        expected_key_env = PROVIDER_KEY_ENVS.get(provider_name)
+        if api_key_env not in ALLOWED_API_KEY_ENVS or expected_key_env != api_key_env:
+            raise ValueError("API key environment variable is not approved for this provider")
         api_key = os.environ.get(api_key_env, "").strip()
         if not api_key:
             raise ValueError(
@@ -73,55 +93,34 @@ class CloudAPIRouter:
         self, api_key: str, model_id: str, messages: List[Dict[str, str]],
         system_prompt: Optional[str], temperature: float, max_tokens: int
     ) -> str:
-        base_url = os.environ.get("RUNPOD_BASE_URL", "").strip()
-        if base_url:
-            base_url = base_url.rstrip("/")
-            if base_url.endswith("/chat/completions"):
-                url = base_url
-            elif base_url.endswith("/v1") or base_url.endswith("/openai"):
-                url = f"{base_url}/chat/completions"
-            else:
-                url = f"{base_url}/chat/completions"
-        elif model_id.startswith("http://") or model_id.startswith("https://"):
-            url = model_id
-            if not url.endswith("/chat/completions"):
-                url = f"{url.rstrip('/')}/chat/completions"
+        clean_id = model_id.removeprefix("runpod/")
+        if not clean_id or "/" in clean_id and not clean_id.startswith("v2/"):
+            raise ValueError("RunPod model must be an approved endpoint identifier")
+        if clean_id.startswith("v2/"):
+            url = f"https://api.runpod.ai/{clean_id}/openai/v1/chat/completions"
         else:
-            clean_id = model_id.replace("runpod/", "")
-            if clean_id.startswith("v2/"):
-                url = f"https://api.runpod.ai/{clean_id}/openai/v1/chat/completions"
-            elif clean_id and not clean_id.startswith("v1") and "/" not in clean_id:
-                # If clean_id looks like a serverless endpoint ID (e.g. "abc123xyz")
-                url = f"https://api.runpod.ai/v2/{clean_id}/openai/v1/chat/completions"
-            else:
-                url = "https://api.runpod.ai/v1/chat/completions"
-
+            url = f"https://api.runpod.ai/v2/{clean_id}/openai/v1/chat/completions"
         return self._call_openai_compatible(url, api_key, model_id, messages, system_prompt, temperature, max_tokens)
 
     def _call_eu_provider(
         self, provider_name: str, api_key: str, model_id: str, messages: List[Dict[str, str]],
         system_prompt: Optional[str], temperature: float, max_tokens: int
     ) -> str:
-        p_clean = provider_name.lower()
-        if p_clean in ["nebius", "nebius_ai"]:
-            base_url = os.environ.get("NEBIUS_BASE_URL", "").strip() or "https://api.studio.nebius.ai/v1"
-            clean_model = model_id.replace("nebius/", "")
-        elif p_clean in ["scaleway", "scaleway_ai"]:
-            base_url = os.environ.get("SCALEWAY_BASE_URL", "").strip() or "https://api.scaleway.com/ai/v1"
-            clean_model = model_id.replace("scaleway/", "")
-        elif p_clean in ["genesis", "genesis_cloud"]:
-            base_url = os.environ.get("GENESIS_CLOUD_BASE_URL", "").strip() or "https://api.genesiscloud.com/v1"
-            clean_model = model_id.replace("genesis/", "").replace("genesis_cloud/", "")
-        else:
-            base_url = "https://api.openai.com/v1"
-            clean_model = model_id
-
-        base_url = base_url.rstrip("/")
-        if base_url.endswith("/chat/completions"):
-            url = base_url
-        else:
-            url = f"{base_url}/chat/completions"
-
+        configs = {
+            "nebius": ("https://api.studio.nebius.ai/v1", "nebius/"),
+            "nebius_ai": ("https://api.studio.nebius.ai/v1", "nebius/"),
+            "scaleway": ("https://api.scaleway.com/ai/v1", "scaleway/"),
+            "scaleway_ai": ("https://api.scaleway.com/ai/v1", "scaleway/"),
+            "genesis": ("https://api.genesiscloud.com/v1", "genesis/"),
+            "genesis_cloud": ("https://api.genesiscloud.com/v1", "genesis_cloud/"),
+        }
+        base_url, prefix = configs.get(provider_name.lower(), ("", ""))
+        if not base_url:
+            raise ValueError("Unknown EU provider")
+        clean_model = model_id.removeprefix(prefix).removeprefix(provider_name.lower() + "/")
+        if not clean_model or "://" in clean_model:
+            raise ValueError("Invalid provider model identifier")
+        url = f"{base_url}/chat/completions"
         return self._call_openai_compatible(url, api_key, clean_model, messages, system_prompt, temperature, max_tokens)
 
     def _call_openrouter(
@@ -256,6 +255,9 @@ class CloudAPIRouter:
         return self._post_json(url, headers, payload, response_extractor=lambda data: data["choices"][0]["message"]["content"])
 
     def _post_json(self, url: str, headers: Dict[str, str], payload: Dict[str, Any], response_extractor) -> str:
+        parsed = urlparse(url)
+        if parsed.scheme != "https" or parsed.hostname not in ALLOWED_API_HOSTS or parsed.username or parsed.password:
+            raise ValueError("Outbound API endpoint is not allow-listed")
         data_bytes = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(url, data=data_bytes, headers=headers, method="POST")
 
@@ -266,7 +268,9 @@ class CloudAPIRouter:
         for attempt in range(retries):
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                    resp_bytes = resp.read()
+                    resp_bytes = resp.read(MAX_UPSTREAM_RESPONSE_BYTES + 1)
+                    if len(resp_bytes) > MAX_UPSTREAM_RESPONSE_BYTES:
+                        raise ValueError("Upstream response exceeds size limit")
                     data = json.loads(resp_bytes.decode("utf-8"))
                     return response_extractor(data)
             except urllib.error.HTTPError as e:

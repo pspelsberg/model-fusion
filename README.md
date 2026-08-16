@@ -152,7 +152,7 @@ The system enforces the **"Derive, Don't Recall"** security principle as specifi
 | **LLM / Agent Orchestration** | `C-AC`, `C-VAL` | `F-LLM` (LLM01–10), `F-ASI` (ASI01–10), `F-CMP` (EU AI Act) |
 
 ### Hardened Application Security (Security Score 10/10)
-- **Local Secret Vault (`crypto_vault.py`):** API keys are encrypted locally using **AES-256-CTR + HMAC-SHA256 (Encrypt-then-MAC)** stored in `.harness_secrets.enc` with `.master.key` secured under `chmod 0600`.
+- **Local Secret Vault (`crypto_vault.py`):** API keys are encrypted locally using **AES-256-GCM authenticated encryption** stored in `.harness_secrets.enc` with `.master.key` secured under `chmod 0600`.
 - **Zero Secret Exposure & Key Deletion:** `GET /api/keys` returns masked strings only (`sk-or-v1-...abcd`), never exposing raw plaintext keys across HTTP. Supports 1-click key deletion (`DELETE /api/keys`).
 - **CSRF & Origin Protection:** Strict Origin/Referer verification (`localhost` / `127.0.0.1` restriction) and process-specific 256-Bit `X-CSRF-Token` headers for mutating POST and DELETE endpoints.
 - **SSRF Safety Guard (`is_safe_url`):** Validates HTTP/HTTPS schemes and resolves IPv4/IPv6 addresses to block requests to loopback, private RFC1918 ranges, or cloud metadata endpoints.
@@ -200,7 +200,7 @@ Model Fusion provides fine-grained control over GPU hardware and execution modes
 - Python 3.10+
 - Node.js v18+ (for Vitest execution)
 - `llama-server` / `llama.cpp` (optional for local GGUF models)
-- Docker (optional for isolated container sandboxing)
+- Docker (required for isolated Vitest sandboxing)
 
 ### 1. Clone & Setup Repository
 ```bash
@@ -235,6 +235,10 @@ docker run -d -p 8000:8000 --name model-fusion-app model-fusion:0.1
 | `python master_harness.py --non-interactive` | Executes setup in default non-interactive mode |
 | `python master_harness.py --reset-config` | Deletes `.harness_config.json` and resets system settings |
 | `python3 test_run_demo.py` | Runs autonomous Local LLM code generation, unittest suite creation & verification |
+
+### Authentication for protected feature APIs
+
+Protected feature endpoints require an externally issued HMAC token in the form `Bearer MF1.<base64url-json-claims>.<base64url-signature>`, signed with `AUTH_TOKEN_SECRET` (minimum 32 characters). Claims must contain `sub` and an unexpired numeric `exp`. In production, `AUTH_TOKEN_SECRET` is mandatory.
 
 ### 4. Custom Target Project Workspace (`project_dir`)
 
@@ -289,7 +293,7 @@ Then open your browser at **http://localhost:8000**.
 - `POST /api/slices/delete` – Removes a slice entry from `docs/active_task.md` and deletes its spec file.
 - `POST /api/classify_file` – Simulates archetype classification and generates predictive review gates.
 - `POST /api/config` – Saves updated role configuration and target project directory (`project_dir`) to `.harness_config.json`.
-- `POST /api/keys` – Encrypts and saves API keys via AES-256-CTR + HMAC to `.harness_secrets.enc`.
+- `POST /api/keys` – Encrypts and saves API keys via AES-256-GCM to `.harness_secrets.enc`.
 - `POST /api/test_key` – Validates API keys live against provider endpoints with SSRF safety checks.
 - `POST /api/run` – Launches background pipeline execution for a single slice or all open slices.
 - `POST /api/grill_me` – Triggers Gemini 3.6 Flash adaptive security interrogation.
@@ -313,7 +317,7 @@ Model Fusion/
 ├── review-contract.md     # Single Source of Truth for CodeUltra Security Contracts
 ├── brainstorming.md       # Open ideation & notes file for Phase 1
 ├── .harness_config.json   # Dynamic role & pipeline model mapping configuration
-├── .harness_secrets.enc   # AES-256-CTR + HMAC encrypted secret vault for API keys
+├── .harness_secrets.enc   # AES-256-GCM encrypted secret vault for API keys
 ├── .master.key            # Local cryptographic master key (chmod 0600)
 ├── .lancedb/              # LanceDB Anti-Timeline vector memory database
 ├── demo_project/          # Autonomous Local LLM test project output directory
@@ -322,7 +326,7 @@ Model Fusion/
 ├── harness/
 │   ├── archetypes.py      # Archetype classifier & predictive review gate generator
 │   ├── config.py          # Configuration manager & CLI setup wizard
-│   ├── crypto_vault.py    # Authenticated AES-256-CTR + HMAC secret vault
+│   ├── crypto_vault.py    # Authenticated AES-256-GCM secret vault
 │   ├── lancedb_memory.py  # Anti-Timeline vector memory with causal filtering & OKF sync
 │   ├── llama_runner.py    # llama-server lifecycle manager & GPU targeting (RX 9060 XT)
 │   ├── okf_bundle.py      # OKF v0.2 Knowledge Bundle Manager & Visualizer Generator

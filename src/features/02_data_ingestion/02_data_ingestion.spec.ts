@@ -1,61 +1,21 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { DataIngestionService } from './02_data_ingestion.service';
-import { DataIngestionRepository } from './02_data_ingestion.repository';
-import { DataIngestionEntity } from './02_data_ingestion.entity';
+import type { DataIngestionRepository } from './02_data_ingestion.repository';
+import type { DataIngestionCreate } from './02_data_ingestion.schema';
 
 describe('DataIngestionService', () => {
   let service: DataIngestionService;
   let repository: DataIngestionRepository;
+  const ownerId = 'user-1';
+  const data: DataIngestionCreate = { name: 'Test', description: 'Test', trustLevel: 'Low' };
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        DataIngestionService,
-        {
-          provide: DataIngestionRepository,
-          useValue: {
-            create: jest.fn(),
-            findAll: jest.fn(),
-            findOne: jest.fn(),
-            update: jest.fn(),
-            remove: jest.fn(),
-          },
-        },
-      ],
-    }).compile();
-
-    service = module.get<DataIngestionService>(DataIngestionService);
-    repository = module.get<DataIngestionRepository>(DataIngestionRepository);
+  beforeEach(() => {
+    repository = { create: vi.fn(), findAll: vi.fn(), findOne: vi.fn(), update: vi.fn(), remove: vi.fn() } as unknown as DataIngestionRepository;
+    service = new DataIngestionService(repository);
   });
 
-  it('should be defined', () => {
-    expect(service).toBeDefined();
-  });
-
-  it('should create a data ingestion entry', async () => {
-    const data: DataIngestionEntity = { id: '1', name: 'Test', description: 'Test', trustLevel: 'Low' };
-    await service.create(data);
-    expect(repository.create).toHaveBeenCalledWith(data);
-  });
-
-  it('should find all data ingestion entries', async () => {
-    await service.findAll();
-    expect(repository.findAll).toHaveBeenCalled();
-  });
-
-  it('should find a single data ingestion entry', async () => {
-    await service.findOne('1');
-    expect(repository.findOne).toHaveBeenCalledWith('1');
-  });
-
-  it('should update a data ingestion entry', async () => {
-    const updateData: Partial<DataIngestionEntity> = { name: 'Updated Test' };
-    await service.update('1', updateData);
-    expect(repository.update).toHaveBeenCalledWith('1', updateData);
-  });
-
-  it('should remove a data ingestion entry', async () => {
-    await service.remove('1');
-    expect(repository.remove).toHaveBeenCalledWith('1');
-  });
+  it('should be defined', () => expect(service).toBeDefined());
+  it('scopes creation to the authenticated owner', async () => { await service.create(ownerId, data); expect(repository.create).toHaveBeenCalledWith(ownerId, data); });
+  it('scopes reads to the authenticated owner', async () => { await service.findAll(ownerId); await service.findOne(ownerId, 'id'); expect(repository.findAll).toHaveBeenCalledWith(ownerId); expect(repository.findOne).toHaveBeenCalledWith(ownerId, 'id'); });
+  it('scopes updates and deletes to the authenticated owner', async () => { const update = { name: 'Updated Test' }; await service.update(ownerId, 'id', update); await service.remove(ownerId, 'id'); expect(repository.update).toHaveBeenCalledWith(ownerId, 'id', update); expect(repository.remove).toHaveBeenCalledWith(ownerId, 'id'); });
 });

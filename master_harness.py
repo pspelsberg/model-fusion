@@ -10,6 +10,7 @@ import sys
 import argparse
 import signal
 import json
+import re
 from typing import List, Tuple
 
 from harness.config import get_or_create_config, run_cli_wizard, get_project_dir, CONFIG_FILE_PATH
@@ -115,6 +116,8 @@ def main():
     signal.signal(signal.SIGTERM, cleanup_signal)
 
     if args.slice:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", args.slice):
+            parser.error("slice must contain only alphanumeric characters, dashes, and underscores")
         # Run specific slice
         slice_name = args.slice
         slice_desc = f"Target slice {slice_name}"
@@ -124,7 +127,7 @@ def main():
 
     else:
         # Run open slices from docs/active_task.md
-        open_slices = parse_active_slices()
+        open_slices = parse_active_slices(p_dir)
         if not open_slices:
             print("[*] No open slices found in 'docs/active_task.md'.")
             print("    To run a specific slice, use: python master_harness.py --slice <slice_name>")

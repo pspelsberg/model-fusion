@@ -1,20 +1,18 @@
-import { Repository, getRepository } from 'typeorm';
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { MiniPingEntity } from './00_mini_ping.entity';
+import type { MiniPingCreate } from './00_mini_ping.schema';
 
+@Injectable()
 export class MiniPingRepository {
-  private repository: Repository<MiniPingEntity>;
+  constructor(@InjectRepository(MiniPingEntity) private readonly repository: Repository<MiniPingEntity>) {}
 
-  constructor() {
-    this.repository = getRepository(MiniPingEntity);
+  findById(ownerId: string, id: string): Promise<MiniPingEntity | null> {
+    return this.repository.findOne({ where: { id, ownerId } });
   }
 
-  async findById(id: string): Promise<MiniPingEntity | undefined> {
-    // [C-INJ]: Prevent SQL injection by using TypeORM's query builder
-    return this.repository.findOne(id);
-  }
-
-  async save(entity: MiniPingEntity): Promise<MiniPingEntity> {
-    // [C-INJ]: Prevent SQL injection by using TypeORM's query builder
-    return this.repository.save(entity);
+  save(ownerId: string, data: MiniPingCreate): Promise<MiniPingEntity> {
+    return this.repository.save(this.repository.create({ ownerId, ...data }));
   }
 }

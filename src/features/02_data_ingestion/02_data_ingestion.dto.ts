@@ -1,13 +1,8 @@
-import { IsString, MinLength, MaxLength, IsOptional } from 'class-validator';
+import { z } from 'zod';
+import { DataIngestionCreateSchema, DataIngestionUpdateSchema } from './02_data_ingestion.schema';
 
-export class DataIngestionDto {
-  @IsString()
-  @MinLength(3)
-  @MaxLength(100)
-  name: string;
-
-  @IsString()
-  @MaxLength(500)
-  @IsOptional()
-  description?: string;
-}
+/** Public DTOs are strict runtime schemas; entity fields (id/ownerId) never come from clients. */
+export const DataIngestionDto = DataIngestionCreateSchema;
+export const DataIngestionUpdateDto = DataIngestionUpdateSchema;
+export type DataIngestionDto = z.infer<typeof DataIngestionCreateSchema>;
+export type DataIngestionUpdateDto = z.infer<typeof DataIngestionUpdateSchema>;

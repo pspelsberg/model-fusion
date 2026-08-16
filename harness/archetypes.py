@@ -28,6 +28,9 @@ CRITERIA_MAP = {
     "F-LLM": {"name": "LLM Top 10 (Prompt Injection / Leakage)", "cwe": "LLM01-10", "owasp": "LLM Top 10", "tier": "Full"},
     "F-ASI": {"name": "Agentic ASI01-10 (Goal Hijack / Tool Misuse)", "cwe": "ASI01-10", "owasp": "Agentic Top 10", "tier": "Full"},
     "F-CMP": {"name": "Compliance (EU AI Act / DSGVO / GDPR)", "cwe": "N/A", "owasp": "N/A", "tier": "Full"},
+    "F-FIT": {"name": "Architectural Fitness & VSA Drift", "cwe": "CWE-1061, CWE-1173", "owasp": "N/A", "tier": "Full"},
+    "F-MCP": {"name": "Model Context Protocol & Disclosure", "cwe": "CWE-200, CWE-1188", "owasp": "N/A", "tier": "Full"},
+    "F-RLM": {"name": "Recursive Language Models & REPL Safety", "cwe": "CWE-94, CWE-400", "owasp": "ASI02, LLM01", "tier": "Full"},
 }
 
 ARCHETYPE_RULES = [
@@ -35,13 +38,13 @@ ARCHETYPE_RULES = [
         "name": "HTTP Controller / Route Handler",
         "matchers": ["controller", "handler", "route", "api", "/handlers/"],
         "core": ["C-AC", "C-INJ", "C-VAL", "C-CFG"],
-        "full": ["F-EXC", "F-MASS", "F-RED", "F-DOS"]
+        "full": ["F-EXC", "F-MASS", "F-RED", "F-DOS", "F-FIT"]
     },
     {
         "name": "DB Repository / DAO Layer",
         "matchers": ["repository", "dao", "query", "database", "/repositories/"],
         "core": ["C-INJ", "C-AC"],
-        "full": ["F-TOC"]
+        "full": ["F-TOC", "F-FIT"]
     },
     {
         "name": "Auth / Session / Token Module",
@@ -65,7 +68,7 @@ ARCHETYPE_RULES = [
         "name": "Background Job / Worker / Scheduler",
         "matchers": ["worker", "job", "queue", "scheduler", "cron"],
         "core": ["C-LOG"],
-        "full": ["F-INT", "F-DOS", "F-LLM", "F-ASI"]
+        "full": ["F-INT", "F-DOS", "F-LLM", "F-ASI", "F-FIT"]
     },
     {
         "name": "Config / Bootstrap / Env Loader",
@@ -101,7 +104,7 @@ ARCHETYPE_RULES = [
         "name": "LLM / Agent Orchestration",
         "matchers": ["agent", "llm", "prompt", "chain", "rag", "fusion"],
         "core": ["C-AC", "C-VAL"],
-        "full": ["F-LLM", "F-ASI", "F-CMP"]
+        "full": ["F-LLM", "F-ASI", "F-CMP", "F-MCP", "F-RLM", "F-FIT"]
     }
 ]
 

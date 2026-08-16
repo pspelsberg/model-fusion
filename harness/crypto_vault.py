@@ -1,6 +1,6 @@
 """
 Model Fusion Crypto Vault (harness/crypto_vault.py)
-Provides authenticated AES-256-CTR + HMAC-SHA256 local secret encryption (Encrypt-then-MAC).
+Provides authenticated AES-256-GCM local secret encryption.
 Guarantees API keys are encrypted at rest with 0600 file permissions and never exposed in plaintext.
 """
 
@@ -8,8 +8,7 @@ import os
 import sys
 import json
 import secrets
-import hmac
-import hashlib
+import tempfile
 
 MASTER_KEY_FILE = ".master.key"
 SECRETS_FILE = ".harness_secrets.enc"
@@ -40,81 +39,35 @@ def get_or_create_master_key() -> bytes:
     _ensure_file_permissions(MASTER_KEY_FILE)
     return new_key
 
-def _derive_subkeys(master_key: bytes, salt: bytes):
-    """Derives 256-bit encryption key and 256-bit HMAC key via PBKDF2-HMAC-SHA256 (100,000 iterations per OWASP 2025)."""
-    derived = hashlib.pbkdf2_hmac("sha256", master_key, salt, iterations=100_000, dklen=64)
-    enc_key = derived[:32]
-    mac_key = derived[32:]
-    return enc_key, mac_key
+def _aesgcm():
+    """Load the vetted AES-GCM implementation lazily so the CLI can report a clear dependency error."""
+    try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    except ImportError as exc:
+        raise RuntimeError("cryptography is required for the secret vault") from exc
+    return AESGCM
 
-def _keystream_block(enc_key: bytes, nonce: bytes, counter: int) -> bytes:
-    """Generates keystream block using HMAC-SHA256 in counter mode."""
-    counter_bytes = counter.to_bytes(8, byteorder="big")
-    return hmac.new(enc_key, nonce + counter_bytes, hashlib.sha256).digest()
-
-def _encrypt_stream(data: bytes, enc_key: bytes, nonce: bytes) -> bytes:
-    """Encrypts/Decrypts byte stream using CTR mode keystream."""
-    output = bytearray()
-    block_size = 32
-    num_blocks = (len(data) + block_size - 1) // block_size
-    for counter in range(num_blocks):
-        ks = _keystream_block(enc_key, nonce, counter)
-        start = counter * block_size
-        end = min(start + block_size, len(data))
-        for i in range(start, end):
-            output.append(data[i] ^ ks[i - start])
-    return bytes(output)
 
 def encrypt_secret(plaintext: str) -> str:
-    """
-    Encrypts a plaintext secret string using AES-256-CTR + HMAC-SHA256 (Encrypt-then-MAC).
-    Returns hex string: salt(16) + nonce(16) + hmac(32) + ciphertext
-    """
+    """Encrypt a secret with AES-256-GCM and authenticated versioned payload metadata."""
     if not plaintext:
         return ""
-    master_key = get_or_create_master_key()
-    salt = secrets.token_bytes(16)
-    nonce = secrets.token_bytes(16)
-    enc_key, mac_key = _derive_subkeys(master_key, salt)
-    
-    data_bytes = plaintext.encode("utf-8")
-    ciphertext = _encrypt_stream(data_bytes, enc_key, nonce)
-    
-    # Authenticate salt + nonce + ciphertext
-    mac = hmac.new(mac_key, salt + nonce + ciphertext, hashlib.sha256).digest()
-    
-    payload = salt + nonce + mac + ciphertext
-    return payload.hex()
+    nonce = secrets.token_bytes(12)
+    ciphertext = _aesgcm()(get_or_create_master_key()).encrypt(nonce, plaintext.encode("utf-8"), b"model-fusion-v2")
+    return (b"v2" + nonce + ciphertext).hex()
+
 
 def decrypt_secret(hex_payload: str) -> str:
-    """
-    Decrypts hex payload string using master key after verifying HMAC-SHA256 signature.
-    """
+    """Decrypt only authenticated AES-GCM vault payloads; malformed data fails closed."""
     if not hex_payload:
         return ""
     try:
         payload = bytes.fromhex(hex_payload)
-        if len(payload) < 64:
+        if len(payload) < 3 + 12 + 16 or payload[:2] != b"v2":
             return ""
-        
-        salt = payload[:16]
-        nonce = payload[16:32]
-        expected_mac = payload[32:64]
-        ciphertext = payload[64:]
-        
-        master_key = get_or_create_master_key()
-        enc_key, mac_key = _derive_subkeys(master_key, salt)
-        
-        # Verify HMAC signature
-        computed_mac = hmac.new(mac_key, salt + nonce + ciphertext, hashlib.sha256).digest()
-        if not hmac.compare_digest(expected_mac, computed_mac):
-            print("[!] Warning: Secret HMAC signature verification failed!")
-            return ""
-        
-        plaintext_bytes = _encrypt_stream(ciphertext, enc_key, nonce)
-        return plaintext_bytes.decode("utf-8")
-    except Exception as e:
-        print(f"[!] Error decrypting secret: {e}")
+        plaintext = _aesgcm()(get_or_create_master_key()).decrypt(payload[2:14], payload[14:], b"model-fusion-v2")
+        return plaintext.decode("utf-8")
+    except Exception:
         return ""
 
 def load_encrypted_secrets() -> dict:
@@ -157,11 +110,15 @@ def load_encrypted_secrets() -> dict:
     return secrets_map
 
 def save_encrypted_secrets(new_secrets: dict) -> dict:
-    """Encrypts and saves secrets to .harness_secrets.enc with 0600 permissions."""
+    """Encrypt and atomically save approved secrets to .harness_secrets.enc."""
+    if not isinstance(new_secrets, dict):
+        raise ValueError("Secrets payload must be an object")
     current = load_encrypted_secrets()
     for k, v in new_secrets.items():
         if k in current:
             if isinstance(v, str):
+                if len(v) > 4096:
+                    raise ValueError(f"Secret {k} exceeds the allowed size")
                 clean_v = v.strip()
                 if not clean_v:
                     current[k] = ""
@@ -183,9 +140,21 @@ def save_encrypted_secrets(new_secrets: dict) -> dict:
         if v:
             enc_data[k] = encrypt_secret(v)
             
-    with open(SECRETS_FILE, "w", encoding="utf-8") as f:
-        json.dump(enc_data, f, indent=2)
-    _ensure_file_permissions(SECRETS_FILE)
+    fd, temp_file = tempfile.mkstemp(prefix=".harness_secrets.", dir=os.path.dirname(os.path.abspath(SECRETS_FILE)) or ".")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(enc_data, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        _ensure_file_permissions(temp_file)
+        os.replace(temp_file, SECRETS_FILE)
+        _ensure_file_permissions(SECRETS_FILE)
+    except Exception:
+        try:
+            os.unlink(temp_file)
+        except OSError:
+            pass
+        raise
     return current
 
 def delete_encrypted_secret(key_name: str) -> bool:
@@ -201,9 +170,21 @@ def delete_encrypted_secret(key_name: str) -> bool:
         if v:
             enc_data[k] = encrypt_secret(v)
             
-    with open(SECRETS_FILE, "w", encoding="utf-8") as f:
-        json.dump(enc_data, f, indent=2)
-    _ensure_file_permissions(SECRETS_FILE)
+    fd, temp_file = tempfile.mkstemp(prefix=".harness_secrets.", dir=os.path.dirname(os.path.abspath(SECRETS_FILE)) or ".")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(enc_data, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        _ensure_file_permissions(temp_file)
+        os.replace(temp_file, SECRETS_FILE)
+        _ensure_file_permissions(SECRETS_FILE)
+    except Exception:
+        try:
+            os.unlink(temp_file)
+        except OSError:
+            pass
+        raise
     return was_present
 
 # Alias for convenience

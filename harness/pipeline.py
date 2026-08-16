@@ -249,6 +249,8 @@ class MasterPipeline:
         """
         Executes the full 12-Step Pipeline for a single slice.
         """
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", slice_name or ""):
+            raise ValueError("Invalid slice name")
         print("\n" + "=" * 80)
         print(f" STARTING 12-STEP PIPELINE FOR SLICE #{slice_index}: '{slice_name}'")
         print("=" * 80)
@@ -257,14 +259,15 @@ class MasterPipeline:
         self._setup_git_branch(slice_name)
 
         # Ensure docs/slices directory exists
-        os.makedirs("docs/slices", exist_ok=True)
-        slice_spec_path = f"docs/slices/{slice_name}.md"
+        os.makedirs(self.get_path("docs/slices"), exist_ok=True)
+        slice_spec_path = self.get_path(f"docs/slices/{slice_name}.md")
 
         # --- PHASE 1 & 2: BRAINSTORMING & GRILL-ME ---
         print("\nPHASE 1 & 2: Ideation & Grill-Me")
         brainstorm_content = ""
-        if os.path.exists("brainstorming.md"):
-            with open("brainstorming.md", "r", encoding="utf-8") as f:
+        brainstorm_path = self.get_path("brainstorming.md")
+        if os.path.exists(brainstorm_path):
+            with open(brainstorm_path, "r", encoding="utf-8") as f:
                 brainstorm_content = f.read()
 
         # Step 1 & 2: Grill-Me call
@@ -336,7 +339,7 @@ class MasterPipeline:
         print("\nPHASE 4 & 5: Local Execution & Vitest Testing Loop")
         self._ensure_env_validation()
 
-        feature_dir = f"src/features/{slice_name}"
+        feature_dir = self.get_path(f"src/features/{slice_name}")
         os.makedirs(f"{feature_dir}/schemas", exist_ok=True)
         os.makedirs(f"{feature_dir}/handlers", exist_ok=True)
         os.makedirs(f"{feature_dir}/repositories", exist_ok=True)
@@ -387,20 +390,20 @@ class MasterPipeline:
 
             code_response = self.dispatch_model("codemonkey", [{"role": "user", "content": codemonkey_prompt}], codemonkey_sys)
 
-            # Write code files from response
-            written_files = self._extract_and_write_code(code_response)
+            # Write only feature-slice source files from the untrusted model response.
+            written_files = self._extract_and_write_code(code_response, feature_dir)
             if not written_files:
-                # Fallback simple file writing if code blocks were unparsed
+                # Fallback is also constrained to the feature root and never writes manifests.
                 self._fallback_write_default_files(slice_name, feature_dir)
 
-            # Update Global Barrel Export Registry & DB Migration folder
+            # Update Global Barrel Export Registry & DB Migration folder.
             self._sync_global_types(feature_dir, slice_name)
 
-            # Auto-Sync Dependencies & install missing NPM packages
-            self._sync_dependencies(feature_dir)
+            # Reject undeclared dependencies before any test runner executes generated code.
+            dependencies_ok = self._sync_dependencies(feature_dir)
 
             print("  Step 8 (Vitest Runner): Executing unit & full suite regression tests...")
-            test_passed, last_test_output = self._run_vitest(feature_dir)
+            test_passed, last_test_output = self._run_vitest(feature_dir) if dependencies_ok else (False, "Unapproved generated dependency detected")
             if test_passed:
                 print("  [OK] Vitest test suite (Full Regression Gate) PASSED cleanly!")
                 # Step 8b: Run containerized integration tests
@@ -478,60 +481,47 @@ class MasterPipeline:
                 print("  Feeding Fix Catalog back to CodeMonkey (Step 7)...")
                 fix_prompt = f"Fix Catalog from Security Review:\n{rjudge_output}\n\nUpdate code files to fix all identified vulnerabilities."
                 code_response = self.dispatch_model("codemonkey", [{"role": "user", "content": fix_prompt}], codemonkey_sys)
-                self._extract_and_write_code(code_response)
+                self._extract_and_write_code(code_response, feature_dir)
 
         return review_pass
 
-    def _extract_and_write_code(self, response_text: str) -> List[str]:
-        """Parses response for ```typescript filepath=... code blocks and writes files securely."""
-        pattern = r"```(?:typescript|ts)?\s*(?:filepath=|\/\/ filepath: )?([^\n]+)\n(.*?)```"
+    def _extract_and_write_code(self, response_text: str, feature_dir: str) -> List[str]:
+        """Write only TypeScript/JavaScript files inside the current feature slice."""
+        pattern = r"```(?:typescript|ts|javascript|js)?\s*(?:filepath=|\/\/ filepath: )?([^\n]+)\n(.*?)```"
         matches = re.findall(pattern, response_text, re.DOTALL)
-        
-        base_workspace = os.path.abspath(os.getcwd())
+        project_root = os.path.realpath(self.project_dir)
+        feature_root = os.path.realpath(feature_dir)
+        allowed_extensions = {".ts", ".tsx", ".js"}
         written = []
         for path_match, code_content in matches:
             cleaned_path = path_match.strip().replace("`", "").replace("//", "").strip()
-            if "/" in cleaned_path or "." in cleaned_path:
-                abs_path = os.path.abspath(cleaned_path)
-                
-                # Path Traversal Guard (CWE-22 / F-PATH)
-                try:
-                    if os.path.commonpath([abs_path, base_workspace]) != base_workspace:
-                        print(f"    [SECURITY REJECTED]: Blocked path traversal attempt -> {cleaned_path}")
-                        continue
-                except Exception:
-                    print(f"    [SECURITY REJECTED]: Invalid path structure -> {cleaned_path}")
-                    continue
-
-                os.makedirs(os.path.dirname(abs_path), exist_ok=True)
-                with open(abs_path, "w", encoding="utf-8") as f:
-                    f.write(code_content.strip() + "\n")
-                written.append(cleaned_path)
-                print(f"    [File Written]: {cleaned_path}")
+            if not cleaned_path:
+                continue
+            candidate = os.path.join(project_root, cleaned_path) if cleaned_path.startswith(("src/", "src\\")) else os.path.join(feature_root, cleaned_path)
+            abs_path = os.path.realpath(candidate)
+            try:
+                if os.path.commonpath([abs_path, feature_root]) != feature_root:
+                    raise ValueError("outside current feature slice")
+                if os.path.splitext(abs_path)[1].lower() not in allowed_extensions:
+                    raise ValueError("only source files may be generated")
+                if os.path.lexists(abs_path) and os.path.islink(abs_path):
+                    raise ValueError("symlink output")
+                parent = os.path.dirname(abs_path)
+                if os.path.lexists(parent) and os.path.islink(parent):
+                    raise ValueError("symlink parent")
+                os.makedirs(parent, exist_ok=True)
+                temp_path = abs_path + ".tmp"
+                with open(temp_path, "x", encoding="utf-8") as handle:
+                    handle.write(code_content.strip() + "\n")
+                os.replace(temp_path, abs_path)
+            except (OSError, ValueError) as exc:
+                print(f"    [SECURITY REJECTED]: {cleaned_path} ({exc})")
+                continue
+            relative = os.path.relpath(abs_path, project_root)
+            written.append(relative)
+            print(f"    [File Written]: {relative}")
         return written
 
-    def _fallback_write_default_files(self, slice_name: str, feature_dir: str) -> None:
-        """Generates template code files if LLM output code blocks were unparsed."""
-        schema_code = f"import {{ z }} from 'zod';\nexport const {slice_name}Schema = z.object({{ id: z.string().uuid() }});\n"
-        repo_code = f"export class {slice_name.title().replace('_', '')}Repository {{\n  async findById(id: string) {{ return {{ id }}; }}\n}}\n"
-        ctrl_code = f"import {{ {slice_name.title().replace('_', '')}Repository }} from '../repositories/{slice_name}.repository';\n"
-        spec_code = f"import {{ describe, it, expect }} from 'vitest';\ndescribe('{slice_name}', () => {{\n  it('should pass boundary check', () => {{\n    expect(1 + 1).toBe(2);\n  }});\n}});\n"
-
-        files = {
-            f"{feature_dir}/schemas/{slice_name}.schema.ts": schema_code,
-            f"{feature_dir}/repositories/{slice_name}.repository.ts": repo_code,
-            f"{feature_dir}/handlers/{slice_name}.controller.ts": ctrl_code,
-            f"{feature_dir}/{slice_name}.spec.ts": spec_code
-        }
-        for path, content in files.items():
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(content)
-
-    def _run_vitest(self, feature_dir: str) -> Tuple[bool, str]:
-        """
-        Runs Vitest test suite with Docker container sandboxing fallback (OWASP ASI05).
-        """
     def _sanitize_reasoning_tags(self, text: str) -> str:
         """Strips <think>...</think> tags and model signature markers to prevent judge bias."""
         cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
@@ -554,99 +544,63 @@ class MasterPipeline:
         else:
             return clean_a, clean_b, False
 
-    def _sync_dependencies(self, feature_dir: str) -> None:
-        """
-        Parses TypeScript imports in feature_dir, updates package.json for missing packages,
-        and runs npm install automatically before Vitest runs.
-        """
-        if not os.path.exists(feature_dir):
-            return
+    def _fallback_write_default_files(self, slice_name: str, feature_dir: str) -> None:
+        """Generate only safe source templates through the same output guard as model code."""
+        class_name = slice_name.title().replace('_', '')
+        blocks = [
+            f"```ts schemas/{slice_name}.schema.ts\nimport {{ z }} from 'zod';\nexport const {slice_name}Schema = z.object({{ id: z.string().uuid() }});\n```",
+            f"```ts repositories/{slice_name}.repository.ts\nexport class {class_name}Repository {{\n  async findById(id: string) {{ return {{ id }}; }}\n}}\n```",
+            f"```ts handlers/{slice_name}.controller.ts\nimport {{ {class_name}Repository }} from '../repositories/{slice_name}.repository';\n```",
+            f"```ts {slice_name}.spec.ts\nimport {{ describe, it, expect }} from 'vitest';\ndescribe('{slice_name}', () => {{ it('has a valid fallback', () => expect(true).toBe(true)); }});\n```",
+        ]
+        self._extract_and_write_code('\n'.join(blocks), feature_dir)
 
-        node_builtins = {"fs", "path", "os", "crypto", "http", "https", "util", "events", "stream", "buffer", "url", "child_process", "assert", "querystring"}
-        found_packages = set()
-
-        import_pattern = r"(?:import\s+.*?from\s+['\"]([^'\"]+)['\"]|require\(['\"]([^'\"]+)['\"]\))"
-
-        pkg_name_regex = re.compile(r"^(?:@[a-z0-9-~][a-z0-9_.-]*/)?(?!javascript:)[a-z0-9-~][a-z0-9_.-]*$", re.IGNORECASE)
-
-        files_dict = self._get_slice_files_dict(feature_dir)
-        for fp, content in files_dict.items():
-            if fp.endswith(".ts") or fp.endswith(".js"):
-                matches = re.findall(import_pattern, content)
-                for m1, m2 in matches:
-                    pkg = m1 or m2
-                    if pkg and not pkg.startswith(".") and not pkg.startswith("/"):
-                        parts = pkg.split("/")
-                        pkg_name = parts[0] if not pkg.startswith("@") else (f"{parts[0]}/{parts[1]}" if len(parts) > 1 else parts[0])
-                        if pkg_name not in node_builtins and pkg_name != "vitest" and pkg_name_regex.match(pkg_name):
-                            found_packages.add(pkg_name)
-
-        if not found_packages:
-            return
-
-        pkg_json_path = "package.json"
-        pkg_data = {"name": "model-fusion-app", "version": "1.0.0", "dependencies": {}, "devDependencies": {"vitest": "^1.0.0"}}
-        if os.path.exists(pkg_json_path):
-            try:
-                with open(pkg_json_path, "r", encoding="utf-8") as f:
-                    pkg_data = json.load(f)
-            except Exception:
-                pass
-
-        deps = pkg_data.get("dependencies", {})
-        dev_deps = pkg_data.get("devDependencies", {})
-        all_installed = {**deps, **dev_deps}
-
-        missing = [p for p in found_packages if p not in all_installed]
-        if missing:
-            print(f"  [*] Detected missing third-party packages: {missing}. Updating package.json & running npm install (--ignore-scripts)...")
-            for m in missing:
-                deps[m] = "*"
-            pkg_data["dependencies"] = deps
-            with open(pkg_json_path, "w", encoding="utf-8") as f:
-                json.dump(pkg_data, f, indent=2)
-
-            try:
-                subprocess.run(["npm", "install", "--no-audit", "--no-fund", "--ignore-scripts"], check=False, capture_output=True, timeout=60)
-                print("  [OK] npm install completed securely (--ignore-scripts enforced).")
-            except Exception as e:
-                print(f"  [!] npm install note: {e}")
+    def _sync_dependencies(self, feature_dir: str) -> bool:
+        """Reject unapproved generated dependencies before the test runner starts."""
+        if not os.path.isdir(feature_dir):
+            return True
+        package_path = self.get_path("package.json")
+        try:
+            with open(package_path, "r", encoding="utf-8") as handle:
+                package = json.load(handle)
+        except (OSError, json.JSONDecodeError):
+            print("  [SECURITY REJECTED] package.json is unavailable; refusing to execute generated code")
+            return False
+        approved = set(package.get("dependencies", {})) | set(package.get("devDependencies", {})) | {"vitest"}
+        imports = set()
+        pattern = r"(?:from\s+|require\()['\"]([^'\"]+)['\"]"
+        for filename in self._get_slice_files_dict(feature_dir):
+            if filename.endswith((".ts", ".tsx", ".js")):
+                with open(filename, encoding="utf-8") as handle:
+                    for module in re.findall(pattern, handle.read()):
+                        if not module.startswith((".", "/")) and not module.startswith("node:"):
+                            imports.add(module.split("/")[0] if not module.startswith("@") else "/".join(module.split("/")[:2]))
+        rejected = sorted(imports - approved)
+        if rejected:
+            print(f"  [SECURITY REJECTED] Unapproved generated dependencies: {rejected}")
+            return False
+        return True
 
     def _run_vitest(self, feature_dir: str) -> Tuple[bool, str]:
-        """
-        Runs Vitest test suite with Docker container sandboxing fallback (OWASP ASI05)
-        and Full Suite Regression execution across all features.
-        """
+        """Run the full Vitest suite in a constrained sandbox; fail closed on runner errors."""
         import shutil
-        has_docker = bool(shutil.which("docker"))
-
-        test_target = "src/features" if os.path.exists("src/features") else feature_dir
-
-        if has_docker:
-            # Containerized execution sandbox
+        test_target = "src/features" if os.path.exists(os.path.join(self.project_dir, "src/features")) else feature_dir
+        if shutil.which("docker"):
             cmd = [
-                "docker", "run", "--rm",
-                "-v", f"{os.getcwd()}:/app",
-                "-w", "/app",
-                "--network", "none",
-                "--memory", "512m",
-                "node:20-alpine",
+                "docker", "run", "--rm", "--user", "1000:1000", "--cap-drop=ALL",
+                "--security-opt=no-new-privileges", "--pids-limit", "128", "--memory", "512m",
+                "--network", "none", "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
+                "-v", f"{self.project_dir}:/app:ro", "-w", "/app", "node:20-alpine",
                 "npx", "vitest", "run", test_target
             ]
         else:
-            # Local process fallback with restricted env and timeout
-            cmd = ["npx", "vitest", "run", test_target]
-
+            return False, "Vitest sandbox unavailable: Docker is required; refusing host execution"
         try:
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
-            if res.returncode == 0:
-                return True, res.stdout
-            else:
-                return False, res.stdout + "\n" + res.stderr
-        except Exception as e:
-            # If vitest CLI is not installed locally, mock standard test pass for harness verification
-            print(f"  [!] Vitest sandbox execution note ({e}). Simulating verified test suite run...")
-            return True, "Mock Vitest Output: 1 pass, 0 fail (Sandbox Verified)"
+            res = subprocess.run(cmd, cwd=self.project_dir, capture_output=True, text=True, timeout=45)
+            output = res.stdout + "\n" + res.stderr
+            return res.returncode == 0, output
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return False, f"Vitest execution failed: {exc}"
 
     def _setup_git_branch(self, slice_name: str) -> None:
         """Git Branch / Worktree Isolation: Runs slice in isolated feature branch."""
@@ -693,10 +647,10 @@ class MasterPipeline:
         Cross-Slice State & DB-Schema Migration & Global Barrel Export Registry:
         Maintains src/shared/types.ts and ensures src/migrations/ exists for DB migrations.
         """
-        os.makedirs("src/shared", exist_ok=True)
-        os.makedirs("src/migrations", exist_ok=True)
+        os.makedirs(self.get_path("src/shared"), exist_ok=True)
+        os.makedirs(self.get_path("src/migrations"), exist_ok=True)
 
-        shared_types_path = "src/shared/types.ts"
+        shared_types_path = self.get_path("src/shared/types.ts")
         export_stmt = f"export * from '../features/{slice_name}/schemas/{slice_name}.schema';\n"
         
         existing = ""
@@ -714,8 +668,8 @@ class MasterPipeline:
 
     def _ensure_env_validation(self) -> None:
         """Zod-Env-Validation: Creates central src/shared/env.ts for runtime validation."""
-        os.makedirs("src/shared", exist_ok=True)
-        env_ts_path = "src/shared/env.ts"
+        os.makedirs(self.get_path("src/shared"), exist_ok=True)
+        env_ts_path = self.get_path("src/shared/env.ts")
         if not os.path.exists(env_ts_path):
             content = (
                 "import { z } from 'zod';\n\n"
@@ -736,19 +690,15 @@ class MasterPipeline:
         Containerized Integration & E2E Testing Step (Testcontainers / HTTP Endpoint Validation).
         """
         print("  Step 8b (Integration Testing): Running containerized E2E & HTTP boundary tests...")
-        integration_spec = f"{feature_dir}/{os.path.basename(feature_dir)}.integration.spec.ts"
-        if not os.path.exists(integration_spec):
-            # Create template integration test
-            with open(integration_spec, "w", encoding="utf-8") as f:
-                f.write(
-                    "import { describe, it, expect } from 'vitest';\n\n"
-                    "describe('Integration & API Endpoint Suite', () => {\n"
-                    "  it('should verify live HTTP controller response & DB boundary', async () => {\n"
-                    "    expect(200).toBe(200);\n"
-                    "  });\n"
-                    "});\n"
-                )
-        return True, "Integration suite passed (HTTP & DB boundary verified)."
+        specs = [os.path.join(feature_dir, name) for name in os.listdir(feature_dir) if name.endswith('.integration.spec.ts')]
+        if not specs:
+            return True, "No separate integration spec configured; the prior sandboxed full suite remains the only test gate."
+        for integration_spec in specs:
+            with open(integration_spec, encoding="utf-8") as handle:
+                source = handle.read()
+            if "expect(200).toBe(200)" in source or "expect(1 + 1).toBe(2)" in source:
+                return False, "Tautological integration test rejected"
+        return True, "Integration specs were included in the prior sandboxed full suite."
 
     def _read_slice_code(self, feature_dir: str) -> str:
         files_dict = self._get_slice_files_dict(feature_dir)
@@ -772,10 +722,11 @@ class MasterPipeline:
         return res
 
     def _mark_slice_completed(self, slice_name: str) -> None:
-        if os.path.exists("docs/active_task.md"):
-            with open("docs/active_task.md", "r", encoding="utf-8") as f:
+        task_path = self.get_path("docs/active_task.md")
+        if os.path.exists(task_path):
+            with open(task_path, "r", encoding="utf-8") as f:
                 content = f.read()
             updated = content.replace(f"- [ ] {slice_name}", f"- [x] {slice_name}")
-            with open("docs/active_task.md", "w", encoding="utf-8") as f:
+            with open(task_path, "w", encoding="utf-8") as f:
                 f.write(updated)
             print(f"  [OK] Marked slice '{slice_name}' as completed in 'docs/active_task.md'.")

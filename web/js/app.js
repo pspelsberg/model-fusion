@@ -357,20 +357,20 @@ function renderSlices() {
   container.innerHTML = state.slices.map(s => `
     <div class="slice-card">
       <div class="slice-card-header">
-        <span class="slice-name">${s.name}</span>
+        <span class="slice-name">${escapeHtml(s.name)}</span>
         <span class="slice-status-badge ${s.completed ? 'badge-done' : 'badge-open'}">
           ${s.completed ? 'COMPLETED' : 'OPEN'}
         </span>
       </div>
       <p class="slice-desc">${escapeHtml(s.description)}</p>
       <div class="slice-actions">
-        <button class="btn btn-secondary btn-sm btn-toggle-slice" data-name="${s.name}" data-completed="${s.completed}">
+        <button class="btn btn-secondary btn-sm btn-toggle-slice" data-name="${escapeHtml(s.name)}" data-completed="${s.completed}">
           ${s.completed ? 'Mark Open' : 'Mark Done'}
         </button>
-        <button class="btn btn-primary btn-sm btn-run-single-slice" data-name="${s.name}">
+        <button class="btn btn-primary btn-sm btn-run-single-slice" data-name="${escapeHtml(s.name)}">
           Run Harness Slice
         </button>
-        <button class="btn btn-danger btn-sm btn-delete-slice" data-name="${s.name}" title="Slice löschen">
+        <button class="btn btn-danger btn-sm btn-delete-slice" data-name="${escapeHtml(s.name)}" title="Slice löschen">
           Löschen
         </button>
       </div>
@@ -490,7 +490,7 @@ function updateMatrixDropdown() {
   const select = document.getElementById("select-matrix-slice");
   if (!select) return;
   select.innerHTML = state.slices.map(s => `
-    <option value="${s.name}">${s.name}</option>
+    <option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>
   `).join('');
   if (state.slices.length > 0) {
     loadMatrixSpec(state.slices[0].name);
@@ -528,12 +528,12 @@ function renderCodeUltraTab() {
 
   container.innerHTML = rules.map(r => `
     <div class="contract-rule-card">
-      <h4 style="color:var(--accent-cyan);">${r.name}</h4>
+      <h4 style="color:var(--accent-cyan);">${escapeHtml(r.name)}</h4>
       <div style="font-size:0.8rem;color:var(--text-secondary);">
-        <strong>Core Criteria:</strong> ${r.core.map(c => `<span class="rule-code">[${c}]</span>`).join(' ')}
+        <strong>Core Criteria:</strong> ${r.core.map(c => `<span class="rule-code">[${escapeHtml(c)}]</span>`).join(' ')}
       </div>
       <div style="font-size:0.8rem;color:var(--text-muted);margin-top:4px;">
-        <strong>Full Criteria:</strong> ${r.full.map(c => `<span style="color:var(--accent-violet);">[${c}]</span>`).join(' ')}
+        <strong>Full Criteria:</strong> ${r.full.map(c => `<span style="color:var(--accent-violet);">[${escapeHtml(c)}]</span>`).join(' ')}
       </div>
     </div>
   `).join('');
@@ -730,10 +730,10 @@ function renderHardwareTab() {
 
         <div class="form-group">
           <label>Select Model (Dropdown or Custom)</label>
-          <select class="form-select role-model-select" data-role="${roleId}">
+          <select class="form-select role-model-select" data-role="${escapeHtml(roleId)}">
             ${MODEL_PRESETS.map(grp => `
-              <optgroup label="${grp.group}">
-                ${grp.models.map(m => `<option value="${m}" ${r.model_id === m ? 'selected' : ''}>${m}</option>`).join('')}
+              <optgroup label="${escapeHtml(grp.group)}">
+                ${grp.models.map(m => `<option value="${escapeHtml(m)}" ${r.model_id === m ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
               </optgroup>
             `).join('')}
             <option value="custom" ${!MODEL_PRESETS.some(g => g.models.includes(r.model_id)) ? 'selected' : ''}>-- Custom Model ID --</option>

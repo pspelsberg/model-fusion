@@ -2,7 +2,7 @@
 """
 Model Fusion Command Center - Hardened REST API & Static File Server (server.py)
 Fully compliant with CodeUltra Review Contract (Full Tier), OWASP 2025, and OWASP ASI05.
-Implements AES-256-CTR + HMAC local secret vault, Origin/Host CORS enforcement, and CSRF token protection.
+Implements AES-256-GCM local secret vault, Origin/Host CORS enforcement, and CSRF token protection.
 """
 
 import os
@@ -27,6 +27,104 @@ from harness.crypto_vault import load_encrypted_secrets, save_encrypted_secrets,
 from harness.llama_runner import LlamaServerRunner
 
 CONFIG_FILE_PATH = ".harness_config.json"
+ALLOWED_EXECUTION_TYPES = {"api", "local", "command"}
+ALLOWED_PROVIDER_ROUTES = {"native", "openrouter", "runpod", "llama_server", "local_cmd", "genesis", "genesis_cloud", "nebius", "nebius_ai", "scaleway", "scaleway_ai"}
+ALLOWED_ROLE_IDS = {role["id"] for role in PIPELINE_ROLES}
+ALLOWED_PROVIDER_NAMES = {"openrouter", "runpod", "gemini", "anthropic", "openai", "mistral", "moonshot", "genesis", "genesis_cloud", "nebius", "nebius_ai", "scaleway", "scaleway_ai", "local", "cmd"}
+ALLOWED_SECRET_ENV_NAMES = {
+    "OPENROUTER_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY",
+    "MISTRAL_API_KEY", "MOONSHOT_API_KEY", "RUNPOD_API_KEY", "GENESIS_CLOUD_API_KEY",
+    "NEBIUS_API_KEY", "SCALEWAY_API_KEY",
+}
+PROVIDER_SECRET_ENV = {
+    "openrouter": "OPENROUTER_API_KEY", "runpod": "RUNPOD_API_KEY", "gemini": "GEMINI_API_KEY",
+    "anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "mistral": "MISTRAL_API_KEY",
+    "moonshot": "MOONSHOT_API_KEY", "genesis": "GENESIS_CLOUD_API_KEY", "genesis_cloud": "GENESIS_CLOUD_API_KEY",
+    "nebius": "NEBIUS_API_KEY", "nebius_ai": "NEBIUS_API_KEY", "scaleway": "SCALEWAY_API_KEY",
+    "scaleway_ai": "SCALEWAY_API_KEY",
+}
+APPROVED_TEST_COMMANDS = {"npx vitest run", "npm test", "npm run test"}
+
+
+def _safe_model_path(value: object) -> str:
+    """Return a model path restricted to the harness-local models directory."""
+    if not isinstance(value, str) or not value or len(value) > 255:
+        raise ValueError("Invalid local model path")
+    normalized = os.path.normpath(value).replace("\\", "/")
+    if normalized.startswith("../") or normalized.startswith("/") or not normalized.lower().startswith("models/"):
+        if not normalized.startswith("./models/"):
+            raise ValueError("Local model path must be inside ./models")
+    normalized = normalized[2:] if normalized.startswith("./") else normalized
+    filename = normalized.removeprefix("models/")
+    if not re.fullmatch(r"[A-Za-z0-9._-]+\.gguf", filename, re.IGNORECASE):
+        raise ValueError("Local model path must name a GGUF file")
+    return os.path.join(".", "models", filename)
+
+
+def validate_config_payload(config: object) -> dict:
+    """Validate browser-supplied pipeline config before persisting or executing it."""
+    if not isinstance(config, dict) or not isinstance(config.get("roles"), dict):
+        raise ValueError("Configuration must contain a roles object")
+    if set(config["roles"]) != ALLOWED_ROLE_IDS:
+        raise ValueError("Configuration must define exactly the approved pipeline roles")
+    validated = dict(config)
+    roles = {}
+    for role_id, role in config["roles"].items():
+        if not isinstance(role, dict):
+            raise ValueError("Invalid role configuration")
+        execution = role.get("execution_type", "api")
+        route = role.get("provider_route", "native")
+        provider = str(role.get("provider_name", "")).lower()
+        model = role.get("model_id", "")
+        if execution not in ALLOWED_EXECUTION_TYPES or route not in ALLOWED_PROVIDER_ROUTES:
+            raise ValueError("Unsupported execution route")
+        if not isinstance(model, str) or not model or len(model) > 200 or "://" in model or any(ord(c) < 32 for c in model):
+            raise ValueError("Invalid model identifier")
+        if execution == "command":
+            if role_id != "vitest_runner" or route != "local_cmd" or provider != "cmd" or model not in APPROVED_TEST_COMMANDS:
+                raise ValueError("Only the approved test command is allowed")
+            normalized = {"execution_type": execution, "provider_route": route, "provider_name": provider, "model_id": model, "api_key_env": "", "gguf_path": ""}
+        elif execution == "local":
+            if route != "llama_server" or provider != "local":
+                raise ValueError("Local models must use the llama_server route")
+            normalized = {"execution_type": execution, "provider_route": route, "provider_name": provider, "model_id": model, "api_key_env": "", "gguf_path": _safe_model_path(role.get("gguf_path", ""))}
+        else:
+            if route == "local_cmd" or provider not in ALLOWED_PROVIDER_NAMES or provider in {"local", "cmd"}:
+                raise ValueError("Invalid API provider")
+            expected_env = PROVIDER_SECRET_ENV.get(provider)
+            api_key_env = role.get("api_key_env", expected_env)
+            if api_key_env != expected_env or api_key_env not in ALLOWED_SECRET_ENV_NAMES:
+                raise ValueError("API key environment variable does not match provider")
+            if route == "openrouter" and provider != "openrouter":
+                raise ValueError("OpenRouter route requires the OpenRouter provider")
+            if route == "runpod" and provider != "runpod":
+                raise ValueError("RunPod route requires the RunPod provider")
+            if provider in {"openrouter", "runpod"} and route != provider:
+                raise ValueError("Provider/route mismatch")
+            if route in {"genesis", "genesis_cloud", "nebius", "nebius_ai", "scaleway", "scaleway_ai"} and provider not in {route, route.removesuffix("_ai") }:
+                raise ValueError("EU route/provider mismatch")
+            if provider in {"genesis", "genesis_cloud", "nebius", "nebius_ai", "scaleway", "scaleway_ai"} and route not in {provider, provider.removesuffix("_ai")}:
+                raise ValueError("Provider/route mismatch")
+            if provider in {"gemini", "anthropic", "openai", "mistral", "moonshot"} and route != "native":
+                raise ValueError("Native provider must use the native route")
+            normalized = {"execution_type": execution, "provider_route": route, "provider_name": provider, "model_id": model, "api_key_env": api_key_env, "gguf_path": ""}
+        if isinstance(role.get("ultra_thinking"), bool):
+            normalized["ultra_thinking"] = role["ultra_thinking"]
+        roles[role_id] = normalized
+    validated["roles"] = roles
+    ut = validated.get("ultra_thinking", {})
+    if not isinstance(ut, dict):
+        raise ValueError("Invalid ultra-thinking configuration")
+    try:
+        max_iterations = int(ut.get("max_iterations", 3))
+        token_limit = int(ut.get("token_limit", 8000))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Invalid ultra-thinking limits") from exc
+    if max_iterations not in range(1, 4) or token_limit not in range(256, 16001):
+        raise ValueError("Ultra-thinking limits out of range")
+    validated["ultra_thinking"] = {**ut, "max_iterations": max_iterations, "token_limit": token_limit}
+    return validated
+
 
 def get_target_project_dir() -> str:
     """Returns absolute path of configured project directory."""
@@ -47,6 +145,12 @@ SERVER_CSRF_TOKEN = secrets.token_hex(32)
 
 import ipaddress
 
+LOCAL_ORIGIN_HOSTS = {"localhost", "127.0.0.1"}
+SERVER_PORT = 8000
+MAX_JSON_BODY_BYTES = 1 * 1024 * 1024
+MAX_MODEL_DOWNLOAD_BYTES = 8 * 1024 * 1024 * 1024
+MAX_UPSTREAM_RESPONSE_BYTES = 8 * 1024 * 1024
+
 def is_local_ip(ip_str: str) -> bool:
     try:
         ip = ipaddress.ip_address(ip_str)
@@ -55,19 +159,37 @@ def is_local_ip(ip_str: str) -> bool:
         return False
 
 def is_safe_origin_host(origin_or_host: str) -> bool:
+    """Allow only the local origins served by this command center."""
     if not origin_or_host:
         return False
-    clean = origin_or_host.split("//")[-1].split("/")[0].split(":")[0]
-    if clean in ["localhost", "127.0.0.1", "0.0.0.0"]:
-        return True
     try:
-        addr_info = socket.getaddrinfo(clean, None)
-        for family, _, _, _, sockaddr in addr_info:
-            ip_obj = ipaddress.ip_address(sockaddr[0])
-            if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_unspecified:
-                return False
-        return True
-    except Exception:
+        parsed = urlparse(origin_or_host if "://" in origin_or_host else f"http://{origin_or_host}")
+        return (
+            parsed.scheme == "http"
+            and parsed.hostname in LOCAL_ORIGIN_HOSTS
+            and parsed.username is None
+            and parsed.password is None
+            and parsed.port in (None, SERVER_PORT)
+            and not parsed.query
+            and not parsed.fragment
+        )
+    except (ValueError, TypeError):
+        return False
+
+
+def is_safe_url(value: str) -> bool:
+    """Reject non-HTTPS, credential-bearing, and private-address outbound URLs."""
+    try:
+        parsed = urlparse(value)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            return False
+        addresses = socket.getaddrinfo(parsed.hostname, parsed.port or 443, type=socket.SOCK_STREAM)
+        return bool(addresses) and all(
+            not any(((ip := ipaddress.ip_address(sockaddr[0])).is_private,
+                    ip.is_loopback, ip.is_link_local, ip.is_unspecified))
+            for _, _, _, _, sockaddr in addresses
+        )
+    except (OSError, ValueError, TypeError):
         return False
 
 # Load encrypted secrets into process environment at startup
@@ -98,26 +220,27 @@ HF_DOWNLOAD_STATUS = {
 }
 
 def normalize_hf_url(url_or_repo: str) -> tuple:
-    """Normalizes HuggingFace URL or repo string to direct GGUF download URL and filename."""
-    url = url_or_repo.strip()
-    if "huggingface.co" in url:
-        url = url.replace("/blob/", "/resolve/")
-        filename = url.split("/")[-1].split("?")[0]
-        return url, filename
-    elif "/" in url and url.endswith(".gguf"):
-        parts = url.split("/")
-        if len(parts) >= 3:
-            owner, repo, filename = parts[0], parts[1], parts[-1]
-            direct_url = f"https://huggingface.co/{owner}/{repo}/resolve/main/{filename}"
-            return direct_url, filename
-        elif len(parts) == 2:
-            owner, repo = parts[0], parts[1]
-            filename = f"{repo.lower()}.gguf"
-            direct_url = f"https://huggingface.co/{owner}/{repo}/resolve/main/{filename}"
-            return direct_url, filename
+    """Normalize only Hugging Face GGUF references; reject arbitrary URLs and paths."""
+    raw = str(url_or_repo).strip()
+    if not raw or len(raw) > 500:
+        raise ValueError("Invalid model reference")
+    if "://" in raw:
+        parsed = urlparse(raw)
+        if parsed.scheme != "https" or parsed.hostname != "huggingface.co" or parsed.username or parsed.password:
+            raise ValueError("Only https://huggingface.co model URLs are allowed")
+        path = parsed.path.replace("/blob/", "/resolve/")
+        filename = os.path.basename(path)
+        if not filename.lower().endswith(".gguf") or not re.fullmatch(r"[A-Za-z0-9._-]+", filename):
+            raise ValueError("Model filename must be a safe .gguf filename")
+        return f"https://huggingface.co{path}", filename
 
-    filename = os.path.basename(url)
-    return url, filename
+    parts = raw.split("/")
+    if len(parts) == 3 and all(parts) and parts[-1].lower().endswith(".gguf"):
+        owner, repo, filename = parts
+        if not all(part not in {".", ".."} and re.fullmatch(r"[A-Za-z0-9._-]+", part) for part in parts):
+            raise ValueError("Invalid Hugging Face repository reference")
+        return f"https://huggingface.co/{owner}/{repo}/resolve/main/{filename}", filename
+    raise ValueError("Use a Hugging Face URL or owner/repository/file.gguf reference")
 
 def call_openrouter_direct(model_id: str, prompt: str, system_prompt: str = "") -> str:
     """Helper to dispatch requests directly to OpenRouter via encrypted vault key or environment."""
@@ -150,7 +273,10 @@ def call_openrouter_direct(model_id: str, prompt: str, system_prompt: str = "") 
     req_data = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(url, data=req_data, headers=headers, method="POST")
     with urllib.request.urlopen(req, timeout=120) as res:
-        resp_data = json.loads(res.read().decode("utf-8"))
+        response_bytes = res.read(MAX_UPSTREAM_RESPONSE_BYTES + 1)
+        if len(response_bytes) > MAX_UPSTREAM_RESPONSE_BYTES:
+            raise ValueError("Upstream response exceeds size limit")
+        resp_data = json.loads(response_bytes.decode("utf-8"))
         if "choices" in resp_data and len(resp_data["choices"]) > 0:
             return resp_data["choices"][0]["message"]["content"]
         else:
@@ -214,7 +340,10 @@ def evaluate_threat_research(sonar_report: str) -> dict:
             req_data = json.dumps(payload).encode("utf-8")
             req = urllib.request.Request(url, data=req_data, headers=headers, method="POST")
             with urllib.request.urlopen(req, timeout=60) as res:
-                resp_data = json.loads(res.read().decode("utf-8"))
+                response_bytes = res.read(MAX_UPSTREAM_RESPONSE_BYTES + 1)
+                if len(response_bytes) > MAX_UPSTREAM_RESPONSE_BYTES:
+                    raise ValueError("Upstream response exceeds size limit")
+                resp_data = json.loads(response_bytes.decode("utf-8"))
                 analysis_raw = resp_data["candidates"][0]["content"]["parts"][0]["text"]
         except Exception as e:
             print(f"[!] Gemini contract evaluation failed: {e}")
@@ -398,6 +527,8 @@ def get_available_models() -> dict:
 def start_hf_download_thread(url: str, filename: str):
     """Starts background download of Hugging Face GGUF file with real-time status reporting."""
     global HF_DOWNLOAD_STATUS
+    if not re.fullmatch(r"[A-Za-z0-9._-]+\.gguf", filename, flags=re.IGNORECASE):
+        raise ValueError("Unsafe model filename")
     HF_DOWNLOAD_STATUS = {
         "status": "downloading",
         "url": url,
@@ -422,8 +553,10 @@ def start_hf_download_thread(url: str, filename: str):
                 url,
                 headers={"User-Agent": "Mozilla/5.0 (ModelFusion/1.0 Harness)"}
             )
-            with urllib.request.urlopen(req) as resp:
+            with urllib.request.urlopen(req, timeout=30) as resp:
                 total_size = int(resp.headers.get("content-length", 0))
+                if total_size and total_size > MAX_MODEL_DOWNLOAD_BYTES:
+                    raise ValueError("Model exceeds the configured download size limit")
                 HF_DOWNLOAD_STATUS["total_mb"] = round(total_size / (1024 * 1024), 2) if total_size else 0
                 block_size = 1024 * 1024
                 downloaded = 0
@@ -434,8 +567,10 @@ def start_hf_download_thread(url: str, filename: str):
                         chunk = resp.read(block_size)
                         if not chunk:
                             break
-                        f.write(chunk)
                         downloaded += len(chunk)
+                        if downloaded > MAX_MODEL_DOWNLOAD_BYTES:
+                            raise ValueError("Model exceeds the configured download size limit")
+                        f.write(chunk)
                         elapsed = max(time.time() - start_t, 0.1)
                         speed = (downloaded / (1024 * 1024)) / elapsed
 
@@ -444,6 +579,9 @@ def start_hf_download_thread(url: str, filename: str):
                         if total_size > 0:
                             HF_DOWNLOAD_STATUS["percent"] = round((downloaded / total_size) * 100, 1)
 
+            with open(temp_path, "rb") as model_file:
+                if model_file.read(4) != b"GGUF":
+                    raise ValueError("Downloaded file is not a GGUF model")
             os.replace(temp_path, target_path)
             HF_DOWNLOAD_STATUS["status"] = "completed"
             HF_DOWNLOAD_STATUS["percent"] = 100.0
@@ -466,12 +604,15 @@ RATE_LIMIT_MAX_REQUESTS = 30
 
 def is_rate_limited(ip: str) -> bool:
     now = time.time()
-    timestamps = RATE_LIMIT_STORE.get(ip, [])
-    timestamps = [t for t in timestamps if now - t < RATE_LIMIT_WINDOW_SEC]
+    timestamps = [t for t in RATE_LIMIT_STORE.get(ip, []) if now - t < RATE_LIMIT_WINDOW_SEC]
     if len(timestamps) >= RATE_LIMIT_MAX_REQUESTS:
         return True
     timestamps.append(now)
     RATE_LIMIT_STORE[ip] = timestamps
+    if len(RATE_LIMIT_STORE) > 10000:
+        stale = [key for key, values in RATE_LIMIT_STORE.items() if not values or now - values[-1] >= RATE_LIMIT_WINDOW_SEC]
+        for key in stale[:5000]:
+            RATE_LIMIT_STORE.pop(key, None)
     return False
 
 def ensure_docs_structure():
@@ -519,9 +660,7 @@ def read_active_slices():
 
 def validate_slice_name(slice_name: str) -> bool:
     """Strict regex validation to prevent path traversal or shell injection."""
-    if not slice_name:
-        return True # Allowed for 'ALL'
-    return bool(re.match(r"^[a-zA-Z0-9_-]+$", slice_name))
+    return bool(isinstance(slice_name, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", slice_name))
 
 def update_slice_status(slice_name: str, completed: bool):
     task_p = get_project_task_path()
@@ -677,16 +816,11 @@ class ModelFusionAPIHandler(SimpleHTTPRequestHandler):
         super().__init__(*args, directory=os.path.join(os.path.dirname(__file__), "web"), **kwargs)
 
     def _get_allowed_origin(self) -> str:
-        """Restricts CORS origin to local trusted origins. Never returns wildcard '*'."""
+        """Return only the validated local Origin; never reflect arbitrary input."""
         origin = self.headers.get("Origin", "")
-        if origin:
-            try:
-                parsed = urlparse(origin)
-                if parsed.hostname in ("localhost", "127.0.0.1"):
-                    return origin
-            except Exception:
-                pass
-        return "http://localhost:8000"
+        if is_safe_origin_host(origin):
+            return origin
+        return f"http://localhost:{SERVER_PORT}"
 
     def _send_json(self, data, status=200):
         body = json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8")
@@ -708,7 +842,7 @@ class ModelFusionAPIHandler(SimpleHTTPRequestHandler):
     def do_OPTIONS(self):
         self.send_response(200)
         self.send_header("Access-Control-Allow-Origin", self._get_allowed_origin())
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, X-CSRF-Token")
         self.send_header("Access-Control-Allow-Credentials", "true")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -717,20 +851,12 @@ class ModelFusionAPIHandler(SimpleHTTPRequestHandler):
         self.end_headers()
 
     def _verify_origin_and_csrf(self) -> bool:
-        """Strict Origin/Referer and CSRF Token validation on state-mutating POST requests."""
+        """Require a local browser origin and process CSRF token for mutations."""
         origin = self.headers.get("Origin", "") or self.headers.get("Referer", "")
-        if origin:
-            try:
-                parsed = urlparse(origin)
-                if parsed.hostname not in ("localhost", "127.0.0.1"):
-                    return False
-            except Exception:
-                return False
-        
-        csrf_hdr = self.headers.get("X-CSRF-Token", "")
-        if not csrf_hdr or not hmac.compare_digest(csrf_hdr, SERVER_CSRF_TOKEN):
+        if not origin or not is_safe_origin_host(origin):
             return False
-        return True
+        csrf_hdr = self.headers.get("X-CSRF-Token", "")
+        return bool(csrf_hdr) and hmac.compare_digest(csrf_hdr, SERVER_CSRF_TOKEN)
 
     def do_GET(self):
         parsed = urlparse(self.path)
@@ -739,17 +865,10 @@ class ModelFusionAPIHandler(SimpleHTTPRequestHandler):
 
         if path.startswith("/api/"):
             if path == "/api/csrf":
-                # Secure CSRF Token endpoint with Origin validation
                 origin = self.headers.get("Origin", "") or self.headers.get("Referer", "")
-                if origin:
-                    try:
-                        parsed_o = urlparse(origin)
-                        if parsed_o.hostname not in ("localhost", "127.0.0.1"):
-                            self._send_error("Forbidden: Invalid Origin", 403)
-                            return
-                    except Exception:
-                        self._send_error("Forbidden: Invalid Origin", 403)
-                        return
+                if not origin or not is_safe_origin_host(origin):
+                    self._send_error("Forbidden: Invalid Origin", 403)
+                    return
                 self._send_json({"csrf_token": SERVER_CSRF_TOKEN})
                 return
 
@@ -848,7 +967,7 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
                 for k, v in keys.items():
                     masked[k] = {
                         "configured": bool(v),
-                        "masked": (v[:6] + "..." + v[-4:]) if len(v) > 10 else ("***" if v else "")
+                        "masked": "***" if v else ""
                     }
                 self._send_json({"keys": masked})
                 return
@@ -920,7 +1039,7 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
                     from harness.okf_bundle import get_okf_graph_data
                     self._send_json(get_okf_graph_data())
                 except Exception as e:
-                    self._send_error(f"Error fetching OKF graph: {e}", 500)
+                    self._send_error("Error fetching OKF graph", 500)
                 return
 
             elif path == "/api/okf/visualizer":
@@ -937,7 +1056,7 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
                     self.end_headers()
                     self.wfile.write(html_content.encode("utf-8"))
                 except Exception as e:
-                    self._send_error(f"Error rendering OKF visualizer: {e}", 500)
+                    self._send_error("Error rendering OKF visualizer", 500)
                 return
 
         return super().do_GET()
@@ -948,7 +1067,10 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
             self._send_error("Too Many Requests: Rate limit exceeded. Please wait.", 429)
             return
 
-        # Validate Origin & CSRF
+        # Validate Origin, content type, and CSRF before mutating state.
+        if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
+            self._send_error("application/json content type required", 415)
+            return
         if not self._verify_origin_and_csrf():
             self._send_error("Forbidden: Invalid Origin, Referer, or CSRF Token", 403)
             return
@@ -956,12 +1078,22 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
         parsed = urlparse(self.path)
         path = parsed.path
 
-        content_length = int(self.headers.get("Content-Length", 0))
-        post_data = self.rfile.read(content_length).decode("utf-8") if content_length > 0 else "{}"
         try:
+            content_length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self._send_error("Invalid Content-Length", 400)
+            return
+        if content_length < 0 or content_length > MAX_JSON_BODY_BYTES:
+            self._send_error("Request body exceeds the 1 MiB limit", 413)
+            return
+        try:
+            post_data = self.rfile.read(content_length).decode("utf-8") if content_length else "{}"
             body = json.loads(post_data)
-        except Exception:
-            body = {}
+            if not isinstance(body, dict):
+                raise ValueError("JSON object required")
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+            self._send_error("Malformed JSON request body", 400)
+            return
 
         if path == "/api/slices/toggle":
             slice_name = body.get("name")
@@ -974,11 +1106,19 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
             return
 
         elif path == "/api/models/download":
-            raw_url = body.get("url", "").strip()
+            raw_value = body.get("url", "")
+            if not isinstance(raw_value, str):
+                self._send_error("Model reference must be a string", 400)
+                return
+            raw_url = raw_value.strip()
             if not raw_url:
                 self._send_error("Missing required parameter 'url'")
                 return
-            url, filename = normalize_hf_url(raw_url)
+            try:
+                url, filename = normalize_hf_url(raw_url)
+            except ValueError as exc:
+                self._send_error(str(exc), 400)
+                return
             if HF_DOWNLOAD_STATUS["status"] == "downloading":
                 self._send_json({
                     "status": "downloading",
@@ -996,8 +1136,13 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
             return
 
         elif path == "/api/slices/add":
-            slice_name = body.get("name", "").strip()
-            description = body.get("description", "").strip()
+            raw_name = body.get("name", "")
+            raw_description = body.get("description", "")
+            if not isinstance(raw_name, str) or not isinstance(raw_description, str):
+                self._send_error("Slice name and description must be strings", 400)
+                return
+            slice_name = raw_name.strip()
+            description = raw_description.strip()
             if not slice_name or not validate_slice_name(slice_name):
                 self._send_error("Slice name must contain only alphanumeric characters, dashes, and underscores.")
                 return
@@ -1006,7 +1151,11 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
             return
 
         elif path == "/api/slices/delete":
-            slice_name = body.get("name", "").strip()
+            raw_name = body.get("name", "")
+            if not isinstance(raw_name, str):
+                self._send_error("Slice name must be a string", 400)
+                return
+            slice_name = raw_name.strip()
             if not slice_name or not validate_slice_name(slice_name):
                 self._send_error("Invalid slice name")
                 return
@@ -1032,9 +1181,10 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
             return
 
         elif path == "/api/config":
-            new_cfg = body.get("config")
-            if not new_cfg or "roles" not in new_cfg:
-                self._send_error("Invalid configuration payload")
+            try:
+                new_cfg = validate_config_payload(body.get("config"))
+            except (TypeError, ValueError, KeyError):
+                self._send_error("Invalid configuration payload", 400)
                 return
             save_config(new_cfg)
             self._send_json({"success": True, "config": new_cfg})
@@ -1042,8 +1192,14 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
 
         elif path == "/api/keys":
             keys = body.get("keys", {})
+            if not isinstance(keys, dict) or set(keys) - ALLOWED_SECRET_ENV_NAMES - {"RUNPOD_BASE_URL", "GENESIS_CLOUD_BASE_URL", "NEBIUS_BASE_URL", "SCALEWAY_BASE_URL"}:
+                self._send_error("Invalid API key payload", 400)
+                return
+            if any(not isinstance(value, (str, type(None))) or len(value or "") > 4096 for value in keys.values()):
+                self._send_error("API key value exceeds the allowed size", 413)
+                return
             save_encrypted_secrets(keys)
-            self._send_json({"success": True, "message": "API Keys encrypted with AES-256-CTR and saved securely."})
+            self._send_json({"success": True, "message": "API keys encrypted with AES-256-GCM and saved securely."})
             return
 
         elif path == "/api/keys/delete":
@@ -1053,8 +1209,8 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
             if provider and not key_name:
                 key_name = f"{provider.upper()}_API_KEY"
 
-            if not key_name:
-                self._send_error("Missing 'key' or 'provider' parameter to delete.")
+            if not key_name or key_name not in set(load_encrypted_secrets()):
+                self._send_error("Unknown secret name")
                 return
 
             delete_encrypted_secret(key_name)
@@ -1171,6 +1327,11 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
                 self._send_error("Invalid slice name format!")
                 return
             
+            with JOBS_LOCK:
+                active_count = sum(1 for job in ACTIVE_JOBS.values() if job.get("is_running"))
+            if active_count >= 4:
+                self._send_error("Job concurrency limit reached", 429)
+                return
             job_id = f"job_{int(time.time() * 1000)}"
             t = threading.Thread(target=run_harness_background, args=(slice_name, job_id), daemon=True)
             t.start()
@@ -1316,14 +1477,20 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
                     "evaluation": evaluation
                 })
             except Exception as err:
-                self._send_error(f"Threat research failed: {str(err)}", 500)
+                self._send_error("Threat research failed", 502)
             return
 
         elif path == "/api/apply_contract_update":
-            update_markdown = body.get("update_markdown", "").strip()
+            raw_update_markdown = body.get("update_markdown", "")
+            update_markdown = raw_update_markdown.strip() if isinstance(raw_update_markdown, str) else ""
             proposed_additions = body.get("proposed_additions", [])
             store_in_lancedb = body.get("store_in_lancedb", True)
-            
+            if body.get("confirmed") is not True:
+                self._send_error("Explicit confirmation is required before contract updates", 400)
+                return
+            if len(update_markdown) > 32000 or not isinstance(proposed_additions, list) or len(proposed_additions) > 100:
+                self._send_error("Contract update exceeds validation limits", 400)
+                return
             if not update_markdown and not proposed_additions:
                 self._send_error("No update content provided!", 400)
                 return
@@ -1347,8 +1514,10 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
                     append_snippet += f"- **Preventive Rule:** {item.get('preventive_rule', item.get('description', ''))}\n\n"
 
             new_full_content = existing_content + append_snippet
-            with open(contract_path, "w", encoding="utf-8") as f:
+            temp_contract_path = contract_path + ".tmp"
+            with open(temp_contract_path, "w", encoding="utf-8") as f:
                 f.write(new_full_content)
+            os.replace(temp_contract_path, contract_path)
 
             if store_in_lancedb:
                 try:
@@ -1402,8 +1571,8 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
             if provider and not key_name:
                 key_name = f"{provider.upper()}_API_KEY"
 
-            if not key_name:
-                self._send_error("Missing 'key' or 'provider' parameter to delete.")
+            if not key_name or key_name not in set(load_encrypted_secrets()):
+                self._send_error("Unknown secret name")
                 return
 
             delete_encrypted_secret(key_name)
@@ -1419,6 +1588,10 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
         self._send_error("API Endpoint Not Found", 404)
 
 def run_server(port=8000):
+    global SERVER_PORT
+    if not isinstance(port, int) or not 1 <= port <= 65535:
+        raise ValueError("port must be between 1 and 65535")
+    SERVER_PORT = port
     ensure_docs_structure()
 
     # Initialize OKF v0.2 Knowledge Bundle & Export Security Contracts
@@ -1431,7 +1604,8 @@ def run_server(port=8000):
     except Exception as e:
         print(f" [!] OKF Init Warning: {e}")
 
-    server_address = ("", port)
+    # The command center handles local secrets and is intentionally loopback-only.
+    server_address = ("127.0.0.1", port)
     httpd = HTTPServer(server_address, ModelFusionAPIHandler)
     print("\n" + "=" * 75)
     print(f" MODEL FUSION COMMAND CENTER (HARDENED SECURITY) RUNNING ON:")
