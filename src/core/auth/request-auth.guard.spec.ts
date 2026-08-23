@@ -24,7 +24,7 @@ describe('RequestAuthGuard (C-AUTH, C-AC, F-CRY)', () => {
 
   it('rejects tampered tokens and expired tokens', () => {
     const guard = new RequestAuthGuard();
-    expect(() => guard.canActivate(context({ headers: { authorization: `Bearer ${token().slice(0, -1)}x` } }))).toThrow();
+    expect(() => guard.canActivate(context({ headers: { authorization: `Bearer ${token().slice(0, -5)}XXXXX` } }))).toThrow();
     expect(() => guard.canActivate(context({ headers: { authorization: `Bearer ${token('user-1', 1)}` } }))).toThrow();
   });
 });

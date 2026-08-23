@@ -335,10 +335,13 @@ def run_cli_wizard(interactive: bool = True) -> Dict[str, Any]:
     print("\n[OK] Setup complete!")
     return config_data
 
-def get_or_create_config(setup_flag: bool = False) -> Dict[str, Any]:
+def get_or_create_config(setup_flag: bool = False, interactive: Optional[bool] = None) -> Dict[str, Any]:
     """Gets existing config or runs interactive setup if missing or setup requested."""
+    if interactive is None:
+        interactive = sys.stdin.isatty() and os.environ.get("HARNESS_NON_INTERACTIVE", "").lower() not in ("1", "true", "yes")
+
     if setup_flag:
-        return run_cli_wizard(interactive=sys.stdin.isatty())
+        return run_cli_wizard(interactive=interactive)
 
     existing = load_config()
     if existing:
@@ -346,4 +349,4 @@ def get_or_create_config(setup_flag: bool = False) -> Dict[str, Any]:
     
     # First run
     print("[*] No configuration file found (.harness_config.json). Launching setup wizard...")
-    return run_cli_wizard(interactive=sys.stdin.isatty())
+    return run_cli_wizard(interactive=interactive)

@@ -1262,6 +1262,14 @@ export type {slice_name}DTO = z.infer<typeof {slice_name}Schema>;
                         if res.status == 200:
                             self._send_json({"valid": True, "provider": provider, "message": "OpenAI API Key is VALID."})
                             return
+                elif provider == "mistral":
+                    req = urllib.request.Request("https://api.mistral.ai/v1/models", headers={
+                        "Authorization": f"Bearer {key_val}"
+                    })
+                    with urllib.request.urlopen(req, timeout=5) as res:
+                        if res.status == 200:
+                            self._send_json({"valid": True, "provider": provider, "message": "Mistral AI API Key is VALID."})
+                            return
                 elif provider == "runpod":
                     runpod_url = os.environ.get("RUNPOD_BASE_URL", "").strip() or "https://api.runpod.io/graphql"
                     if not is_safe_url(runpod_url):
